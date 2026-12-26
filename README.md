@@ -1,23 +1,42 @@
 # Max27
 
-A one-stop dashboard for 2027: planner, kanban board, Gantt timeline, goals, job and business pipeline, money, health, notes and a focus timer.
+A command room for 2027. One list of tasks feeds a year dial, a kanban board, an hour-by-hour planner and a Gantt timeline, next to goals, a job and client pipeline, money, health, people, notes and check-ins.
 
 Open `index.html` in a browser, or serve the folder with `python3 -m http.server`. There is no build step and nothing to install.
 
-## How it fits together
+## How it works
 
-- **One list of tasks.** The board, planner, timeline and Today all read the same task. Move it in one and it moves in the others.
-- **Dependencies.** Set "Waits on" for a task. If the earlier task runs over it, the later one is pushed back.
-- **Dates from everywhere.** Goal deadlines, job and lead follow-ups and dated notes also appear on the planner.
-- **Six stats.** Career, business, health, focus, money and growth. XP is worked out from what is logged and never stored, so undoing something removes its XP. 2,000 XP fills a stat.
+- **Your move.** Today picks the one next task worth doing, says why, and starts a focus timer on it.
+- **One list.** The board, planner, timeline and dial show the same tasks. Move one anywhere and it moves everywhere. Every change can be undone.
+- **What waits on what.** Set "Waits on" and later tasks shift when an earlier one slips. "What if it slips?" on the timeline shows the knock-on before you commit to it.
+- **Weak points.** The page looks for late work, goals with nothing feeding them, overbooked weeks, stale job adverts, quiet applications and months with no plan, each with a button that fixes it.
+- **Goals with pace.** A goal can count itself from applications, savings, income, habits, records or focus hours, and says what it needs per week.
+- **Six stats.** Career, business, health, focus, money and growth. XP is worked out from what is logged and never stored. 2,000 XP fills a stat, and routine work can add only 40 a week to each, so it takes a year.
+- **Weekly and monthly check-ins.** They fill in the numbers, ask what moved and what got in the way, and put the next steps on the board.
 
-## Where data lives
+## Extras inside Claude
 
-- Opened as a file or website: this browser's local storage. Use Settings, Copy backup.
-- Published as a Claude artifact with the `db` capability: the owner's private database, on any device.
+Run as a Claude artifact, the page can also:
 
-**This repository is public. Never commit a backup or personal data.** The starter plan in `app.js` is generic placeholder content.
+- save privately to the owner's account and stay in step across devices (`db`)
+- show Google Calendar on the planner, and add reminders when asked (`mcp`)
+- ask Claude to challenge the plan, break down a goal, read a pasted job advert or look for open roles (`sample`)
+- take dictation, save a backup file and install as an app (`dictation`, `downloads`, `desktop`)
+
+Each one is optional and asks first. Without them the page works on its own, and saves in this browser.
+
+**This repository is public. Never commit a backup or personal data.** The starter plan in `app.js` is generic.
 
 ## Files
 
-`index.html` shell, `styles.css` look, `app.js` everything else (store, views, drag, forms).
+| File | Holds |
+| --- | --- |
+| `index.html` | the shell |
+| `styles.css` | the look, day and night |
+| `core.js` | data, dates, scheduling, goals, scoring and weak points; no page code |
+| `plot.js` | the year dial, the hexagon and the charts |
+| `links.js` | Google Calendar and Claude |
+| `views.js` | the eleven screens |
+| `app.js` | forms, dragging, the timer, check-ins, settings and start-up |
+
+They are plain scripts loaded in that order, sharing one `Max` object.
