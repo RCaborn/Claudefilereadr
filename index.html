@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Max27</title>
+<meta name="claude:search" content="Max27 is a personal planner and life dashboard for 2027. Tasks, a kanban board, a calendar planner and a Gantt timeline share one list, beside goals, a job and client pipeline, money, health habits, a focus timer and notes. Everything finished fills one of six stats on a hexagon. Bright sky blue and white. Also: life OS, second brain, habit tracker, project planner.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@600;800&family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<header class="top">
+  <a class="logo" href="#today" aria-label="Max27, go to Today">
+    <svg viewBox="-10 -11.5 20 23" width="28" height="32" aria-hidden="true"><path fill="#2563eb" d="M0 0V-11L9.5-5.5Z"/><path fill="#e8590c" d="M0 0 9.5-5.5V5.5Z"/><path fill="#0a9a6c" d="M0 0 9.5 5.5 0 11Z"/><path fill="#c2369b" d="M0 0V11L-9.5 5.5Z"/><path fill="#b58500" d="M0 0-9.5 5.5V-5.5Z"/><path fill="#0891b2" d="M0 0-9.5-5.5 0-11Z"/></svg>
+    <b>Max27</b>
+  </a>
+  <nav id="nav" class="scroll" aria-label="Sections"></nav>
+  <div class="tools">
+    <button class="btn small" data-act="search">Search</button>
+    <button class="btn small" data-act="settings">Settings</button>
+    <button class="btn small go" data-act="new:tasks">New task</button>
+  </div>
+</header>
+<p id="save" role="status"></p>
+<main id="view" tabindex="-1"><div class="band"><div class="in"><h1>Opening your year</h1></div></div></main>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
