@@ -29,6 +29,8 @@ Run as a Claude artifact, the page can also:
 
 Each one is optional and asks first. Without them the page works on its own, and saves in this browser.
 
+Everything the page reads is checked on the way in. A date or amount written badly by an older version or another assistant is mended or left out, so one bad item cannot stop a screen.
+
 **This repository is public. Never commit a backup or personal data.** The starter plan in `app.js` is generic.
 
 ## Files

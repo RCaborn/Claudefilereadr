@@ -9,7 +9,9 @@ const go = v => { location.hash = v }, view = () => { const v = location.hash.sl
 Object.assign(ui, { date: today(), hw: today(), month: today().slice(0, 7), pmode: innerWidth < 760 ? 'week' : 'month', zoom: 9, track: 'job', fproj: '', fstat: '', note: '', nk: '', mi: 0, what: null, timer: null, fill: null, dlg: '' });
 const PREFS = ['pmode', 'zoom', 'track', 'look'];
 try { const p = JSON.parse(localStorage.getItem(LS + '-ui')) || {}; for (const k of PREFS) if (p[k] !== undefined) ui[k] = p[k]; if (ui.look) document.documentElement.dataset.mode = ui.look; ui.timer = JSON.parse(localStorage.getItem(LS + '-timer')) } catch { }
-if (ui.timer && !ui.timer.list) ui.timer = ui.timer.end > 0 ? { ...ui.timer, i: 0, list: [{ c: ui.timer.task ? 'tasks' : '', id: ui.timer.task || '', m: Math.round((ui.timer.end - ui.timer.start) / 6e4) }] } : null;
+/* a session as saved here. One from the version before had a task and no list, and anything else odd is let go */
+const session = x => { if (!x || !(x.end > 0 && x.start > 0)) return null; if (!x.list) x = { ...x, i: 0, list: [{ c: x.task ? 'tasks' : '', id: x.task || '', m: Math.round((x.end - x.start) / 6e4) }] }; return Array.isArray(x.list) && x.list[x.i] ? x : null };
+ui.timer = session(ui.timer);
 const remember = () => { try { localStorage.setItem(LS + '-ui', JSON.stringify(Object.fromEntries(PREFS.map(k => [k, ui[k]])))) } catch { } };
 const setLook = l => { ui.look = l; if (l) document.documentElement.dataset.mode = l; else delete document.documentElement.dataset.mode; remember() };
 
@@ -49,7 +51,7 @@ function onward(how) {
 }
 function timeUp() {
   /* another tab may have got there first: then it has logged this session, and this one only follows */
-  if (shared) try { const t = JSON.parse(localStorage.getItem(LS + '-timer')); if (!t || t.up || t.start !== ui.timer.start) { ui.timer = t; return render(true) } } catch { }
+  if (shared) try { const t = session(JSON.parse(localStorage.getItem(LS + '-timer'))); if (!t || t.up || t.start !== ui.timer.start) { ui.timer = t; return render(true) } } catch { }
   const x = ui.timer, [ops, , n] = wrap(''); x.up = true; saveTimer(); ping(); ops.length ? tx(ops, `Time is up. ${plural(n, 'minute')} logged`) : render();
 }
 function beat() {
@@ -58,7 +60,7 @@ function beat() {
 }
 setInterval(beat, 500);
 /* the same session in two tabs is one session: whichever tab acts, the other follows */
-addEventListener('storage', e => { if (e.key !== LS + '-timer') return; try { ui.timer = JSON.parse(e.newValue) } catch { ui.timer = null } if (!ui.timer) document.title = 'Max27'; beat(); render(true) });
+addEventListener('storage', e => { if (e.key !== LS + '-timer') return; try { ui.timer = session(JSON.parse(e.newValue)) } catch { ui.timer = null } if (!ui.timer) document.title = 'Max27'; beat(); render(true) });
 
 /* ---------- forms ----------
    [field, label, type or options, only when [field, values]]. '-' starts the part folded under More. */
@@ -93,9 +95,12 @@ function edit(c, id, seed) {
 const soonDays = () => { const T = today(), w = (D(T).getDay() + 6) % 7, l = [[T, 'Today'], [add(T, 1), 'Tomorrow'], [add(T, w < 5 ? 5 - w : 12 - w), 'Saturday'], [add(T, 7 - w), 'Monday']]; return l.filter(([d], i) => l.findIndex(x => x[0] === d) === i) };
 const whens = () => $$('[data-when]', dlg).forEach(l => { const [k, v, not] = l.dataset.when.split('|'), has = v.split(',').includes($('#e_' + k)?.value); l.hidden = not ? has : !has });
 function readForm() { const o = { ...ed.base }; for (const f of FORMS[ed.c][1](ed.base)) { if (f === '-') continue; const [k, , t] = f, el = $('#e_' + k); if (el) o[k] = t === 'check' ? el.checked : t === 'number' ? (el.value === '' ? '' : +el.value) : el.value.trim() } return o }
+/* a year typed wrong would sit in the plan for decades. Only a goal may be more than five years off */
+const oddYear = (d, c) => !/^20\d\d-/.test(d) || c !== 'goals' && Math.abs(diff(today(), d)) > 1830;
 function saveEdit(push) {
   const { c, id, base } = ed, o = readForm(), err = m => { $('#err').textContent = m }, nid = id || uid(); let ops = [[c, nid, o]], msg = 'Saved';
   if (!(o.title || o.org || o.label)) return err('Give it a name first.');
+  for (const [k, l, t] of FORMS[c][1](base)) if (t === 'date' && o[k] && o[k] !== base[k] && oddYear(o[k], c)) return err(`Check the year in “${l}”. It says ${+o[k].split('-')[0]}.`);
   if (c === 'tasks') {
     if (o.start && !o.due) o.due = o.start; if (o.start && o.start > o.due) return err('The start date is after the due date.'); if (o.repeat && !o.due) return err('A repeating task needs a due date.'); if (o.time && !o.due) o.due = today();
     for (let x = S.tasks[o.after], n = 0; x && n < 300; x = S.tasks[x.after], n++) if (x.id === id) return err('Those two tasks would be waiting on each other.');
@@ -245,17 +250,10 @@ async function lookBack() {
     say(`<p>${all2 || more ? `Since that copy: ${gone.length} deleted, ${moved.length} changed, ${more} added.` : 'Nothing has changed since then.'}${gone.length ? ` Deleted: ${esc(names)}${gone.length > 6 ? ` and ${gone.length - 6} more` : ''}.` : ''}</p>${all2 ? `<div class="acts">${gone.length ? btn('copyback:0', gone.length === 1 ? 'Bring it back' : `Bring back the ${gone.length} deleted`, 'small go') : ''}${moved.length ? btn('copyback:1', 'Put everything back as it was', 'small') : ''}</div><p class="soft after">What you have added since stays. Either one can be undone.</p>` : ''}`);
   } catch { say('<p class="soft">That copy could not be opened. Try another day.</p>') }
 }
-function putBack(whole) { if (!back?.gone) return; const ops = [...back.gone, ...(whole ? back.moved : [])].map(([c, id, v]) => [c, id, clean(c, v)]); if (!ops.length) return; dlg.close(); tx(ops, `${plural(ops.length, 'item')} put back${whole ? ` as on ${fmt(back.d)}` : ''}`) }
-/* a restored item must look like one of ours: known lists get known values, everything else is plain data */
-const OK = { stat: k => statName[k] ? k : 'growth', size: k => M.SIZE[k] ? k : 'M' };
-function clean(c, v) {
-  const o = JSON.parse(JSON.stringify(v)); delete o.id; if ('stat' in o) o.stat = OK.stat(o.stat); if ('size' in o) o.size = OK.size(o.size); for (const k of ['start', 'due', 'date', 'next', 'deadline', 'closes', 'appliedOn', 'movedOn', 'doneAt', 'last', 'from', 'checked']) if (o[k] && !isDate(o[k])) o[k] = ''; for (const k of ['amount', 'target', 'current', 'focus', 'mins', 'hours', 'value', 'spent']) if (k in o && o[k] !== '' && !isFinite(o[k])) o[k] = 0;
-  if (c === 'tasks') { if (!COLS.some(x => x[0] === o.status)) o.status = 'todo'; for (const d in o.slots || {}) if (!isDate(d) || !/^\d\d:\d\d$/.test(o.slots[d])) delete o.slots[d] } if (c === 'pipeline') { if (!STAGES[o.track]) o.track = 'job'; if (!STAGES[o.track].some(x => x[0] === o.stage)) o.stage = STAGES[o.track][0][0] } if ((c === 'money' || c === 'bills') && !KINDS[o.kind]) o.kind = 'expense'; if (c === 'money') o.amount = +o.amount || 0;
-  for (const k of ['title', 'org', 'label', 'body', 'notes', 'steps', 'time', 'after', 'project', 'goal', 'repeat', 'cat', 'unit', 'source', 'why', 'link']) if (k in o && typeof o[k] !== 'string') o[k] = String(o[k] ?? ''); return o;
-}
+function putBack(whole) { if (!back?.gone) return; const ops = [...back.gone, ...(whole ? back.moved : [])].map(([c, id, v]) => [c, id, M.sound(c, id, v)]).filter(o => o[2]); if (!ops.length) return; dlg.close(); tx(ops, `${plural(ops.length, 'item')} put back${whole ? ` as on ${fmt(back.d)}` : ''}`) }
 function restore(text) {
   let j; const err = m => { $('#err').textContent = m }; try { j = JSON.parse(text) } catch { return err('That is not a Max27 backup. Use the whole text, from { to }.') }
-  const ops = []; for (const c of NAMES) for (const id in j?.[c] || {}) { const v = j[c][id]; if (v && typeof v === 'object' && !Array.isArray(v) && /^[\w-]+$/.test(id)) ops.push([c, id, clean(c, v)]) }
+  const ops = []; for (const c of NAMES) for (const id in j?.[c] || {}) { const v = M.sound(c, id, j[c][id]); if (v) ops.push([c, id, v]) }
   if (!ops.length) return err('No Max27 data found in that.'); dlg.close(); tx(ops, `${plural(ops.length, 'item')} restored`);
 }
 
@@ -324,7 +322,7 @@ const forms = {
   edit: () => saveEdit(), checkin: f => saveCheckin(f.dataset.kind), ask: () => runAsk(),
   quick: () => { const r = readLine(val('quick')); if (!r) return $('#quick').focus(); $('#quick').value = ''; tx(r.ops, r.say); $('#quick').focus() },
   catch: (f, stay) => { const l = $('#cap').value.split('\n').filter(x => x.trim()); if (!l.length) return stay ? dlg.close() : $('#cap').focus(); const first = readLine(l[0]); let n = 0, k = 0; if (stay) $('#cap').value = $('#capp').innerHTML = ''; else dlg.close(); M.group(() => l.forEach((x, i) => { const r = readLine(x); if (!r) return; r.log ? k++ : n++; if (r.o) r.o.order += i; tx(r.ops) }), () => l.length === 1 ? first?.say : [n && `${plural(n, 'task')} added`, k && `${plural(k, 'line')} logged`].filter(Boolean).join(', ')) },
-  money: () => { const o = { kind: val('mKind'), amount: +val('mAmt'), label: val('mLab'), cat: val('mCat'), date: val('mDate') }; if (!(o.amount > 0) || !o.date) return; $('#mAmt').value = $('#mLab').value = $('#mCat').value = ''; tx([['money', uid(), o]], 'Added') },
+  money: () => { const o = { kind: val('mKind'), amount: +val('mAmt'), label: val('mLab'), cat: val('mCat'), date: val('mDate') }; if (!(o.amount > 0) || !o.date) return; if (oddYear(o.date)) return toast(`Check the year. It says ${+o.date.split('-')[0]}.`); $('#mAmt').value = $('#mLab').value = $('#mCat').value = ''; tx([['money', uid(), o]], 'Added') },
   log: f => { const r = S.records[f.dataset.id], v = r && M.recParse(r, val('log_' + r.id)); if (!(v > 0)) return toast(r?.unit === 'time' ? 'Write the time like 24:30.' : 'Write a number above zero.'); const was = M.recBest(M.recLog(r)); $('#log_' + r.id).value = ''; patch('records', r.id, { log: [...(r.log || []), { d: today(), v }] }, was && M.beats(r, v, was.v) ? `New best: ${M.recVal(r, v)}. 40 XP` : 'Logged') },
   folk: () => { const ops = val('folk').split('\n').map(s => s.trim()).filter(Boolean).map((l, i) => { const [title, ...k] = l.split(','); return ['people', uid() + i, { title: title.trim(), kind: k.join(',').trim(), every: val('folkE'), last: '', order: Date.now() + i }] }).filter(o => o[2].title); if (!ops.length) return $('#folk').focus(); $('#folk').value = ''; tx(ops, `${ops.length === 1 ? '1 person' : ops.length + ' people'} added`) },
   bump: f => { const g = S.goals[f.dataset.id], v = +val('bumpV'), hit = v >= +g.target; dlg.close(); patch('goals', g.id, { current: v, ...(hit && { doneAt: today() }) }, hit ? 'Goal hit. 150 XP' : 'Updated') },
@@ -438,13 +436,14 @@ let shown = '', stale = false, wide = innerWidth, press = 0, pr = 0;
 const calm = () => { press = 0; if (stale) render(true) };
 addEventListener('pointerdown', () => { press = 1; clearTimeout(pr); pr = setTimeout(calm, 1500) }, true);
 for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { clearTimeout(pr); pr = setTimeout(calm, 60) }, true);
+const oops = `<div class="in"><h1>This screen could not be drawn</h1><p style="margin:10px 0 18px">Your data is safe and the other screens still work. If it happens again, open Settings and go back to a safety copy.</p><div class="acts">${btn('settings', 'Open settings', 'go')}</div></div>`;
 function render(remote) {
   if (!st.ready) return; calFresh(); const root = $('#view'), f = document.activeElement, typing = root.contains(f) && /INPUT|TEXTAREA|SELECT/.test(f.tagName) && f.type !== 'checkbox';
   if (remote && (press || typing || dr || dlg.open)) { stale = true; return } stale = false; hideTip();
   const v = view(), same = shown === v, keep = {}, gw = $('#gwrap'), bx = $('.board')?.scrollLeft; if (v !== 'timeline') ui.what = null;
   if (same) $$('input[id]:not([data-day]):not([data-note]),textarea[id]:not([data-day]):not([data-note]),#mKind', root).forEach(e => { if (e.type !== 'checkbox' && e.value !== e.defaultValue) keep[e.id] = e.value }); if (gw) ui.gx = [gw.scrollLeft, gw.scrollTop];
   const fid = root.contains(f) && (f.id ? '#' + CSS.escape(f.id) : f.dataset.act ? `[data-act="${CSS.escape(f.dataset.act)}"]` : ''), sel = typing && /text|search|url|textarea/.test(f.type) ? f.selectionStart : null;
-  if (v !== 'today') ui.fill = null; root.innerHTML = V[v](); root.className = 'v-' + v; shown = v;
+  if (v !== 'today') ui.fill = null; let h; try { h = V[v]() } catch (e) { console.error(e); h = oops } root.innerHTML = h; root.className = 'v-' + v; shown = v;
   if (same) { for (const k in keep) { const e = $('#' + CSS.escape(k)); if (e) e.value = keep[k] } if (fid) { const e = $(fid, root); e?.focus({ preventScroll: true }); if (sel != null) try { e.setSelectionRange(sel, sel) } catch { } } if (bx) $('.board').scrollLeft = bx; if (v === 'today') readQuick() } else { scrollTo(0, 0); if (v === 'board' && innerWidth < 760) $('.board').scrollLeft = $$('.col')[1].offsetLeft - 16 }
   const g = $('#gwrap'); if (g) { if (same && ui.gx) [g.scrollLeft, g.scrollTop] = ui.gx; else g.scrollLeft = Math.max(0, parseFloat($('#gnow').style.left) - 60) }
   $$('#nav a,#tabs a').forEach(a => { a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current') }); const nav = $('#nav'), cur = $('[aria-current]', nav); if (cur && !same) nav.scrollLeft = cur.offsetLeft - nav.offsetLeft - 60;
@@ -463,7 +462,7 @@ let draft = null;
 function restoreDraft() { const d = draft; draft = null; if (!d?.v) return; if (d.d) { if (d.d.startsWith('ask:')) askDlg(''); else if (d.d === 'triage') return; else act(d.d) } for (const k in d.v) { const e = $('#' + CSS.escape(k)); if (!e) continue; if (e.type === 'checkbox') e.checked = !!d.v[k]; else e.value = d.v[k]; if (e.dataset.day) e.dispatchEvent(new Event('change', { bubbles: true })) } if (ed) whens() }
 function snapshot() { flush(); const v = {}, inD = dlg.open; $$('input[id],textarea[id],select[id]', inD ? dlg : $('#view')).forEach(e => { if (e.type === 'file' || e.dataset.note || e.dataset.ui || e.dataset.act) return; const c = e.type === 'checkbox', now = c ? e.checked : e.value, was = c ? e.defaultChecked : e.tagName === 'SELECT' ? ([...e.options].find(o => o.defaultSelected) || e.options[0])?.value : e.defaultValue; if (now !== was) v[e.id] = now }); return { d: inD ? ui.dlg : '', v } }
 const begun = () => { st.ready = true; document.body.classList.remove('loading'); document.body.classList.add('intro'); setTimeout(() => document.body.classList.remove('intro'), 1600); render(); restoreDraft(); L.start() };
-function bootLocal(msg) { st.mode = 'local'; try { const j = JSON.parse(localStorage.getItem(LS)); for (const n of NAMES) Object.assign(S[n], j?.[n]) } catch { } begun(); if (msg) hook.status(msg, 1) }
+function bootLocal(msg) { st.mode = 'local'; try { const j = JSON.parse(localStorage.getItem(LS)); for (const n of NAMES) for (const id in j?.[n] || {}) { const v = M.sound(n, id, j[n][id]); if (v) S[n][id] = v } } catch { } begun(); if (msg) hook.status(msg, 1) }
 /* a burst of news from the account is one redraw */
 let rd = 0; const redraw = () => { rd ||= setTimeout(() => { rd = 0; st.news = false; render(true) }, 30) };
 async function boot() {

@@ -57,6 +57,37 @@ const all = c => Object.values(S[c]);
 const cfg = () => ({ applyTarget: 5, focusTarget: 10, budget: 0, dayStart: 9, dayEnd: 18, weekHours: 40, wip: 3, incomeStep: 100, cal: false, calOff: [], about: '', ...(S.settings.main || {}) });
 const localSave = () => { try { localStorage.setItem(LS, JSON.stringify(S)); return true } catch { return false } };
 
+/* ---------- nothing odd gets in ----------
+   Everything read from the account, this browser, a backup or a safety copy comes through here. Items can be written by
+   an older version or another assistant, and one bad date would stop every screen. What can be mended is mended, a field
+   that cannot be is dropped, and a sound item comes out exactly as it went in. */
+const FIELD = {}; for (const [k, l] of [['date', 'start due doneAt deadline from date next last closes appliedOn movedOn checked'], ['num', 'target current amount perWeek mins hours order value spent focus move sleep energy km day wd applyTarget focusTarget budget dayStart dayEnd weekHours wip incomeStep'],
+  ['text', 'title org label name notes body why unit source project goal after nextAction link cat kind every win about home stage track status stat size repeat time better updated']]) for (const f of l.split(' ')) FIELD[f] = k;
+const mendDate = x => { const m = typeof x === 'string' && x.trim().match(/^(20\d\d)-(\d{1,2})-(\d{1,2})(?:$|[T ])/), d = m ? `${m[1]}-${p2(m[2])}-${p2(m[3])}` : ''; return d && isDate(d) ? d : '' };
+const mendTime = x => { const m = typeof x === 'string' && x.trim().match(/^([01]?\d|2[0-3]):([0-5]\d)(?::\d\d)?$/); return m ? `${p2(m[1])}:${m[2]}` : '' };
+const MEND = { date: mendDate,
+  num: x => { if (typeof x === 'string') { if (!x.trim()) return ''; x = +x.replace(/[£,\s]/g, '') } return typeof x === 'number' && isFinite(x) ? x : undefined },
+  text: x => typeof x === 'string' ? x : Array.isArray(x) ? x.filter(y => typeof y !== 'object').join('\n') : typeof x === 'object' ? undefined : String(x) };
+const pairs = (x, key, val) => { const o = {}; if (x && typeof x === 'object' && !Array.isArray(x)) for (const k in x) { const a = key(k), b = val(x[k]); if (a && b !== '' && b !== undefined) o[a] = b } return o };
+/* “To do”, “Weekly” and the like are understood, anything unknown falls back */
+const oneOf = (o, f, l, or) => { if (l.includes(o[f])) return; const x = String(o[f] ?? '').toLowerCase().replace(/[^a-z]/g, ''); o[f] = l.find(y => y.toLowerCase() === x) || or };
+function tidy(c, v, id) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null; const o = {}, stats = Object.keys(statName);
+  for (const f in v) { if (f === 'id' || v[f] === null || v[f] === undefined) continue; const k = f === 'steps' ? c === 'days' ? 'num' : 'text' : FIELD[f], x = k ? MEND[k](v[f]) : v[f]; if (x !== undefined) o[f] = x }
+  if (c !== 'days' && c !== 'settings' && c !== 'money' && c !== 'pipeline' && c !== 'notes' && !o.title) o.title = 'Untitled'; if ('stat' in o || /^(tasks|projects|goals|habits)$/.test(c)) oneOf(o, 'stat', stats, 'growth');
+  if (c === 'tasks') { oneOf(o, 'status', COLS.map(x => x[0]), 'todo'); oneOf(o, 'size', Object.keys(SIZE), 'M'); if (o.repeat) oneOf(o, 'repeat', ['daily', 'weekly', 'monthly'], ''); if (o.time) o.time = mendTime(o.time); if ('slots' in o) o.slots = pairs(o.slots, mendDate, mendTime); if (o.after && o.after === id) o.after = ''; if (o.start && o.due && o.start > o.due) [o.start, o.due] = [o.due, o.start] }
+  if (c === 'pipeline') { oneOf(o, 'track', Object.keys(STAGES), 'job'); oneOf(o, 'stage', STAGES[o.track].map(x => x[0]), STAGES[o.track][0][0]) }
+  if (c === 'money' || c === 'bills') { oneOf(o, 'kind', Object.keys(KINDS), 'expense'); o.amount = +o.amount || 0 } if (c === 'bills') oneOf(o, 'every', ['monthly', 'weekly', 'yearly'], 'monthly');
+  if (c === 'accounts') { oneOf(o, 'kind', ['own', 'owe'], 'own'); if (o.updated) o.updated = mendDate(o.updated); if ('hist' in o) o.hist = pairs(o.hist, k => /^20\d\d-(0[1-9]|1[0-2])$/.test(k) && k, MEND.num) }
+  if (c === 'people') { if (o.every && !(+o.every > 0)) o.every = ''; if ('log' in o) o.log = Array.isArray(o.log) ? o.log.map(mendDate).filter(Boolean) : [] }
+  if (c === 'records' && 'log' in o) o.log = Array.isArray(o.log) ? o.log.filter(x => x && mendDate(x.d) && Number.isFinite(+x.v)).map(x => ({ ...x, d: mendDate(x.d), v: +x.v })) : [];
+  if (c === 'days' && 'habits' in o) o.habits = Array.isArray(o.habits) ? Object.fromEntries(o.habits.filter(x => typeof x === 'string').map(x => [x, true])) : o.habits && typeof o.habits === 'object' ? o.habits : {};
+  if (c === 'settings') { if ('calOff' in o && !Array.isArray(o.calOff)) delete o.calOff; for (const k of ['applyTarget', 'focusTarget', 'weekHours', 'wip']) if (k in o && !(o[k] > 0)) delete o[k]; const a = o.dayStart ?? 9, b = o.dayEnd ?? 18; if (!(a >= 0 && a < b && b <= 24)) { delete o.dayStart; delete o.dayEnd } }
+  return o;
+}
+/* a saved item ready for use, or null: ids are plain words, and a day is known by its date */
+const sound = (c, id, v) => { const o = /^[\w-]+$/.test(id) && (c !== 'days' || isDate(id)) ? tidy(c, v, id) : null; return o && { ...o, id } };
+
 /* Saving to the account: a few writes at a time, one at a time per item, always the newest value. pending is 3 while an
    item waits its turn, 1 while it is being sent and 2 if it changed again meanwhile. Anything not yet confirmed is also
    kept on this device, with what the item looked like before and what was last sent, so closing the page too early loses
@@ -85,7 +116,7 @@ function send() {
 }
 const retry = () => { for (const k in failed) if (!pending[k]) push(...cut2(k)) };
 /* what the last visit did not get to save */
-const loadOut = () => { let l; try { l = JSON.parse(localStorage.getItem(OUT)) } catch { } out = {}; for (const k in l || {}) { const [c, id] = cut2(k); if (S[c] && /^[\w-]+$/.test(id) && l[k]) out[k] = l[k]; else mark.add(k) } return Object.keys(out).length };
+const loadOut = () => { let l; try { l = JSON.parse(localStorage.getItem(OUT)) } catch { } out = {}; for (const k in l || {}) { const [c, id] = cut2(k), x = l[k], ok = v => v ? sound(c, id, v) : v; if (S[c] && x && (x.v === null || ok(x.v))) out[k] = { ...x, v: ok(x.v), b: ok(x.b), ...('s' in x && { s: ok(x.s) }) }; else mark.add(k) } return Object.keys(out).length };
 /* shown on top of a copy the account has not confirmed */
 const showOut = () => { for (const k in out) { const [c, id] = cut2(k); truth[k] = S[c][id] || null; if (same(truth[k], out[k].b)) out[k].v ? S[c][id] = { ...out[k].v, id } : delete S[c][id] } };
 /* the account has answered: send what was kept here, unless that item has changed somewhere else since */
@@ -120,7 +151,7 @@ function undo() {
    st.news says whether anything on screen is different, so the page does not redraw for the echo of its own changes */
 function absorb(n, s) {
   const seen = new Set(), old = s.metadata?.fromCache, busy = k => pending[k] || failed[k], mine = k => st.hold && st.ready && out[k];
-  for (const d of s.docs) { if (!/^[\w-]+$/.test(d.id)) continue; seen.add(d.id); const k = n + '/' + d.id, v = d.data(); if (mine(k)) { if (!old) truth[k] = { ...v, id: d.id } } else if (!busy(k) && (given0[k] !== v || !S[n][d.id])) { given0[k] = v; const now = { ...v, id: d.id }; if (!same(S[n][d.id], now)) st.news = true; S[n][d.id] = now } }
+  for (const d of s.docs) { const k = n + '/' + d.id, v = d.data(); if (given0[k] === v && S[n][d.id] && !mine(k)) { seen.add(d.id); continue } const now = sound(n, d.id, v); if (!now) continue; seen.add(d.id); if (mine(k)) { if (!old) truth[k] = now } else if (!busy(k)) { given0[k] = v; if (!same(S[n][d.id], now)) st.news = true; S[n][d.id] = now } }
   if (old) return false;
   for (const id in S[n]) if (!seen.has(id)) { const k = n + '/' + id; if (mine(k)) truth[k] = null; else if (!busy(k)) { delete S[n][id]; delete given0[k]; st.news = true } }
   return true;
@@ -532,6 +563,6 @@ function capture(s) {
 const keepDays = (l, T = today()) => { const first = {}; for (const d of [...l].sort()) first[d.slice(0, 7)] ||= d; return l.filter(d => diff(d, T) < 14 || first[d.slice(0, 7)] === d) };
 
 window.Max = { YEAR, FULL, WEEKLY, Y1, Y2, STATS, statName, COLS, STAGES, SIZE, HOURS, MINS, KINDS, NAMES, LS, esc, uid, plural, sum, up, p2, iso, D, today, add, addMonth, diff, monday, fmt, nice, lower, toMin, toHM, isDate, gbp, yearPace, hrs, one, howLong, to5, same, cutText,
-  S, st, ext, ui, hook, all, cfg, push, retry, loadOut, showOut, resend, keepNow, tx, group, patch, undo, absorb, beats, recLog, recBest, recVal, recParse, xpEvents, tally, pct, open, late, blocked, nexts, downstream, chain, minsOf, hoursOf, timeOn, placeAt, steps, hop, rhythm, nextRepeat, slotsFor, shiftOps, moveTo, statusOps, setStatus, doneMsg, stageOp, sentIn, applyOps, talkOps, doneOps, nameOf, statOf, savedRoles, applyMins, sitting, fill, given,
+  S, st, ext, ui, hook, all, cfg, push, retry, loadOut, showOut, resend, keepNow, tidy, sound, tx, group, patch, undo, absorb, beats, recLog, recBest, recVal, recParse, xpEvents, tally, pct, open, late, blocked, nexts, downstream, chain, minsOf, hoursOf, timeOn, placeAt, steps, hop, rhythm, nextRepeat, slotsFor, shiftOps, moveTo, statusOps, setStatus, doneMsg, stageOp, sentIn, applyOps, talkOps, doneOps, nameOf, statOf, savedRoles, applyMins, sitting, fill, given,
   entries, on, reach, reachLate, blocks, load, planEnd, moves, plotDay, inYear, fedBy, owedIn, goalNow, gval, goalPace, habitWeek, habitRun, monthOf, incomeOf, perMonth, quiet, facts, reviewSpan, reviewDue, weak, parseQuick, likely, roleFor, capture, keepDays };
 })();
