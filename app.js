@@ -33,7 +33,7 @@ function stopTimer(done) {
   const ops = mins ? [['days', d, { ...(S.days[d] || {}), focus: (S.days[d]?.focus || 0) + mins }]] : [], v = t && mins ? { ...t, spent: (t.spent || 0) + mins } : t; if (t && done && t.status !== 'done') ops.push(...M.statusOps(v, 'done')); else if (t && mins) ops.push(['tasks', t.id, v]);
   if (!ops.length) { render(); return toast('Stopped. Under a minute, so nothing was logged.') } tx(ops, `${mins ? `${plural(mins, 'minute')} logged. ` : ''}${t && done ? M.doneMsg(t) : ''}`.trim());
 }
-setInterval(() => { const m = $('#mini'); if (!ui.timer) { if (!m.hidden) m.hidden = true; return } const c = M.clock(), k = $('#clock'); if (k) k.textContent = c; m.hidden = false; m.textContent = c; document.title = c + ' Max27'; if (!left() && st.ready) { ping(); stopTimer() } }, 500);
+setInterval(() => { const m = $('#mini'); if (!ui.timer) { if (!m.hidden) m.hidden = true; return } const c = M.clock(), k = $('#clock'); if (k) k.textContent = c; m.hidden = false; if (m.textContent !== c) { m.textContent = c; m.setAttribute('aria-label', `${c} left, go to your focus session`) } document.title = c + ' Max27'; if (!left() && st.ready) { ping(); stopTimer() } }, 500);
 
 /* ---------- forms ----------
    [field, label, type or options, only when [field, values]]. '-' starts the part folded under More. */
