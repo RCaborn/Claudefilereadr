@@ -341,8 +341,9 @@ function moves(deep = 3, whole = false) {
   if (short) roles.slice(0, deep).forEach((p, i) => { const n = p.closes ? diff(T, p.closes) : 99; out.push({ c: 'pipeline', id: p.id, title: nameOf({ c: 'pipeline', id: p.id }), stat: 'career', p: Math.max(45 + Math.max(0, 45 - n * 5), lead - i) + Math.max(0, Math.min(20, Math.round(behind * 3))), why: [n < 99 ? `closes ${lower(nice(p.closes))}` : p.title || 'saved role', `${sent} of ${c.applyTarget} sent this week`], un: 0 }) });
   for (const p of all('pipeline')) if (p.next && p.next <= T && !['closed', 'won', 'lost'].includes(p.stage)) out.push({ c: 'pipeline', id: p.id, title: nameOf({ c: 'pipeline', id: p.id }), stat: statOf({ c: 'pipeline', id: p.id }), p: 85 + Math.min(20, diff(p.next, T)), why: [`due ${lower(nice(p.next))}`], un: 0 });
   for (const p of all('people')) { const n = reachLate(p); if (n >= 0) out.push({ c: 'people', id: p.id, title: nameOf({ c: 'people', id: p.id }), stat: 'growth', p: 38 + Math.min(25, n), why: [p.last ? `last spoke ${lower(nice(p.last))}` : 'no contact logged yet'], un: 0 }) }
+  /* pressing while the week can still be hit. Once it cannot, it is worth doing but no longer comes before the work */
   for (const h of all('habits')) { const per = h.perWeek || 7, did = habitWeek(h, T), need = per - did, days = 7 - wd; if (!(h.mins > 0) || need < 1 || S.days[T]?.habits?.[h.id]) continue;
-    out.push({ c: 'habits', id: h.id, title: h.title, stat: h.stat, p: need >= days ? 78 : 36 + Math.round(30 * need / days), why: [`${did} of ${per} this week`, need > days ? `only ${plural(days, 'day')} left` : need === days ? 'no spare days left' : `${plural(days, 'day')} left`], un: 0 }) }
+    out.push({ c: 'habits', id: h.id, title: h.title, stat: h.stat, p: need === days ? 78 : need > days ? 50 : 36 + Math.round(30 * need / days), why: [`${did} of ${per} this week`, need === days ? 'no spare days left' : need > days ? `too late for ${per}, but one today still counts` : `${plural(days, 'day')} left`], un: 0 }) }
   return out.sort((a, b) => b.p - a.p);
 }
 
