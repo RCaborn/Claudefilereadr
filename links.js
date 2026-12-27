@@ -79,7 +79,7 @@ function planText() {
   if (c.about) put('About the person:', [c.about.slice(0, 6000)]);
   put('Projects (id | title | stat | last planned date):', all('projects').map(p => row(p.id, p.title, p.stat, M.planEnd(p.id))));
   put('Goals (id | title | progress | deadline | pace):', all('goals').filter(g => !g.doneAt).map(g => { const p = M.goalPace(g); return row(g.id, g.title, `${gval(p.now, p.unit)} of ${gval(p.target, p.unit)}`, g.deadline, p.need) }));
-  put('Open tasks (id | title | column | start | due | size | project | goal | waits on | flags):', all('tasks').filter(t => t.status !== 'done').sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1).slice(0, 150).map(t => row(t.id, t.title, t.status, t.start, t.due, t.size, t.project, t.goal, t.after, [late(t) && 'late', t.top && 'top priority', t.repeat].filter(Boolean).join(', '))));
+  put('Open tasks (id | title | column | start | due | size | hours in total | project | goal | waits on | flags):', all('tasks').filter(t => t.status !== 'done').sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1).slice(0, 150).map(t => row(t.id, t.title, t.status, t.start, t.due, t.size, M.one(M.hoursOf(t)), t.project, t.goal, t.after, [late(t) && 'late', t.top && 'top priority', t.repeat].filter(Boolean).join(', '))));
   put('Habits this week:', all('habits').map(h => `${h.title}: ${M.habitWeek(h, T)} of ${h.perWeek || 7}`));
   put('This week so far:', [`${plural(f.tasks, 'task')} done, ${M.one(f.focus)} of ${c.focusTarget} focus hours, ${f.sent} of ${c.applyTarget} applications sent, ${M.gbp(f.saved)} saved.`]);
   put(`Planned hours by week (limit ${c.weekHours}):`, [Array.from({ length: 10 }, (_, i) => { const w = add(m, i * 7); return `${fmt(w)}: ${Math.round(M.load(w).all)}` }).join(', ')]);

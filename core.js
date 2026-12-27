@@ -130,7 +130,7 @@ const nexts = id => all('tasks').filter(t => t.after === id);
 function downstream(id, seen = new Set()) { for (const t of nexts(id)) if (!seen.has(t.id) && t.id !== id) { seen.add(t.id); downstream(t.id, seen) } return seen }
 function chain(id) { const s = downstream(id); s.add(id); for (let t = S.tasks[S.tasks[id]?.after]; t && !s.has(t.id); t = S.tasks[t.after]) s.add(t.id); return s }
 const minsOf = t => +t.mins || MINS[t.size] || 60;
-const hoursOf = t => t.mins ? t.mins / 60 : HOURS[t.size] || 2;
+const hoursOf = t => +t.hours || (t.start && t.start < t.due ? Math.max(HOURS[t.size] || 2, (+t.mins || 0) / 60) : t.mins ? t.mins / 60 : HOURS[t.size] || 2);      // all of it; minsOf is one sitting
 const timeOn = (t, d) => t.slots?.[d] || (t.due === d ? t.time || '' : '');
 const placeAt = (t, d, hm) => {
   if (t.due === d && (!t.start || t.start === d) && !t.slots?.[d]) return { ...t, time: hm };
@@ -218,7 +218,7 @@ function blocks(d) {
   return r.sort((a, b) => a.s - b.s || b.e - a.e);
 }
 
-/* ---------- hours planned in a week, a rough guide: small 30 min, medium 2 h, large 8 h ---------- */
+/* ---------- hours planned in a week, a rough guide: the task's own total, or small 30 min, medium 2 h, large 8 h ---------- */
 function load(mon) {
   const end = add(mon, 6); let plan = 0, done = 0, busy = 0;
   const share = (s, b, h) => { const f = s > mon ? s : mon, l = b < end ? b : end; return f > l ? 0 : h * (diff(f, l) + 1) / (diff(s, b) + 1) };
