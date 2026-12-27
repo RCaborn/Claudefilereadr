@@ -8,7 +8,6 @@ const P = (r, a) => at(r, a).map(n1).join(' ');
 const arc = (r, a0, a1) => `A${n1(r)} ${n1(r)} 0 ${Math.abs(a1 - a0) > 180 ? 1 : 0} ${a1 > a0 ? 1 : 0} ${P(r, a1)}`;
 const band = (r0, r1, a0, a1) => `M${P(r1, a0)}${arc(r1, a0, a1)}L${P(r0, a1)}${arc(r0, a1, a0)}Z`;
 const hexa = (x, y, r) => 'M' + [0, 1, 2, 3, 4, 5].map(i => at(r, -90 + 60 * i)).map(([a, b]) => `${n1(x + a)} ${n1(y + b)}`).join('L') + 'Z';
-const cut = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s;
 const month = (m, o = { month: 'short' }) => fmt(m.slice(0, 7) + '-01', o);
 
 /* six wedges: pale for the whole stat, solid for what is filled, dashed for an on-track year */
@@ -40,7 +39,7 @@ function dial(sc, { k = 1, names = true, move = '' } = {}) {
     const last = M.planEnd(r.p.id), stop = r.p.id && last && last > a ? ang(add(last, 1)) : r.ts.length ? Math.max(...r.ts.map(t => pos[t.id].e)) : -90;
     return (stop > -90 ? `<path class="ring" d="M${P(mid, -90)}${arc(mid, -90, stop)}"/>` : '') + (stop < end - 1 ? `<path class="ring blank" d="M${P(mid, stop)}${arc(mid, stop, end)}"/>` : '');
   }).join('');
-  const label = names ? rings.map(r => `<text class="name" x="-12" y="${n1(-r.mid + 4.5 * k)}" text-anchor="end">${esc(cut(r.p.title, 27))}</text>`).join('') : '';
+  const label = names ? rings.map(r => `<text class="name" x="-12" y="${n1(-r.mid + 4.5 * k)}" text-anchor="end">${esc(M.cutText(r.p.title, 27))}</text>`).join('') : '';
   const say = t => `${t.title}. ${t.start && t.start !== t.due ? `${fmt(t.start)} to ${fmt(t.due)}` : fmt(t.due)}${late(t) ? ', late' : t.status === 'done' ? ', done' : t.status === 'waiting' ? ', waiting' : ''}`;
   const first = arcs.some(q => q.t.id === move) ? move : arcs[0]?.t.id;
   const marks = arcs.sort((x, y) => x.s - y.s || x.e - y.e).map(({ t, s, e, r, h }) => { const pad = Math.max(0, (16 * k / r * 57.3 - (e - s)) / 2);
@@ -108,5 +107,5 @@ function heat() {
   return `<div tabindex="0" role="region" aria-label="Your year, scrolls sideways on a small screen" class="scroll"><div class="heat" role="img" aria-label="XP for each day of ${YEAR}">${Array.from({ length: 53 * 7 }, (_, i) => { const d = add(s, i), n = by[d] || 0; return `<i class="${d < Y1 || d > Y2 ? 'x' : n ? 'h' + Math.min(4, Math.ceil(n / hi * 4)) : ''}${d === T ? ' t' : ''}" ${d >= Y1 && d <= Y2 ? `data-tip="${fmt(d)}: ${n} XP"` : ''}></i>` }).join('')}</div></div>`;
 }
 
-Object.assign(M, { dial, hexagon, spark, heat, draw, worthAt, balAt, cutText: cut, monthName: month });
+Object.assign(M, { dial, hexagon, spark, heat, draw, worthAt, balAt, monthName: month });
 })();
