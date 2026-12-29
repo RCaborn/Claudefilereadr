@@ -286,11 +286,11 @@ function part() {
     found: () => preview(G.found),
     on: () => say(`Linked. ${m.at ? `Last read ${ago(m.at)}.` : ''}`) + say(G.msg || (m.once || m.honce ? 'AI Passport allowed one read only. Choose to always allow it there, and this happens by itself.' : m.nohealth ? 'Only runs and workouts are read. Sleep, steps and heart rate were not allowed.' : ''), 'soft') + acts(btn('gread', m.nohealth ? 'Read it now, with sleep and steps' : 'Read it now', 'small go'), m.since > FROM && btn('gback', `Read back to ${fmt(FROM)}`, 'small'), btn('goff', 'Stop reading it', 'small')),
     error: () => say(G.msg, 'late') + acts(G.raw && L.claude && btn('gclaude', 'Let Claude read it', 'small go'), G.raw && btn('gcopy', 'Copy what came back', 'small'), mcp && btn('gread', 'Try again', 'small'), mem().on && btn('goff', 'Stop reading it', 'small')) }[G.st]();
-  return body + (G.st === 'found' || G.st === 'loading' ? '' : `<label class="f">Or add files, from the watch or from Garmin Connect<input type="file" multiple class="gfile"></label><p class="soft small">Plug the watch in with its cable and look in GARMIN, then Activity. Take as many as you like: anything already here is skipped.</p>`);
+  return body + (G.st === 'found' || G.st === 'loading' ? '' : `<label class="f">${G.st === 'none' ? 'Add' : 'Or add'} files, from the watch or from Garmin Connect<input type="file" multiple class="gfile"></label><p class="soft small">Plug the watch in with its cable and look in GARMIN, then Activity. Take as many as you like: anything already here is skipped.</p>`);
 }
 /* one line for the Health screen */
 function strip() {
-  const { btn, esc } = M, m = mem(), row = (t, ...b) => `<div class="calbar gbar"><p>${t}</p><div class="acts">${b.join('')}</div></div>`, more = btn('garmin', 'Garmin settings', 'small quiet');
+  const { btn, esc } = M, m = mem(), row = (t, ...b) => `<div class="calbar gbar pane"><p>${t}</p><div class="acts">${b.join('')}</div></div>`, more = btn('garmin', 'Garmin settings', 'small quiet');
   return ({ none: () => row('Runs and workouts can come straight from your Garmin.', btn('garmin', 'Add files from it', 'small')), off: () => row('Link your Garmin and runs, workouts, sleep and steps fill in by themselves.', btn('garmin', 'Set it up', 'small go')), loading: () => row('Reading your Garmin', G.busy ? btn('gstop', 'Stop', 'small') : ''), found: () => row('Your Garmin has something to add.', btn('garmin', 'Look at it', 'small go')), ask: () => row('Your Garmin needs your yes before it is read again.', btn('gread', 'Read it now', 'small go'), more),
     on: () => row(`Garmin read ${ago(m.at || Date.now())}.`, btn('gread', 'Read it now', 'small'), more) }[G.st] || (() => row(esc(G.msg || 'AI Passport does not have your Garmin yet.'), btn('garmin', 'Sort it out', 'small go'))))();
 }
@@ -299,5 +299,5 @@ function strip() {
 const due = () => mcp && !G.busy && !G.found && mem().on && !mem().ask && !mem().once && G.soft !== false && !M.st.hold && Date.now() - (mem().at || 0) > 108e5 && Date.now() - missed > 18e5;
 const peek = () => { if (due() && document.visibilityState === 'visible') read(1) };
 function start(m) { mcp = m; if (!m) return; G.st = mem().on ? mem().ask ? 'ask' : 'on' : 'off'; setTimeout(peek, 5000); setInterval(peek, 3e5); document.addEventListener('visibilitychange', () => setTimeout(peek, 1500)) }
-Object.assign(G, { KIND, FROM, part, strip, detail, pace, long, ago, start, read, cancel, add: add2, drop, off, files, byClaude, mem, told, change, hm, short, stale: () => mem().at && Date.now() - mem().at > 2592e5, _: { kindOf, walk, lines, words, fit, xml, table, readFile, open, notice, when, secs } });
+Object.assign(G, { KIND, FROM, part, strip, detail, pace, long, ago, start, read, cancel, add: add2, drop, off, files, byClaude, mem, told, change, hm, short, stale: () => mem().on && mem().at > 0 && Date.now() - mem().at > 2592e5, _: { kindOf, walk, lines, words, fit, xml, table, readFile, open, notice, when, secs } });
 })();

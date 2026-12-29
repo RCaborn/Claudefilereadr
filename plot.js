@@ -54,8 +54,24 @@ function dial(sc, { k = 1, names = true, move = '' } = {}) {
   const xp = {}; for (const e of M.xpEvents()) xp[e.d] = (xp[e.d] || 0) + e.n;
   const hi = Math.max(60, ...Object.values(xp)), days = Object.entries(xp).filter(([d]) => d >= a && d <= T).map(([d, v]) => `M${P(97, ang(d) + sweep / n / 2)}L${P(99 + 13 * v / hi, ang(d) + sweep / n / 2)}`).join('');
   const sum = `Your year as a dial, clockwise from ${fmt(a)}. ${plural(live.length, 'dated task')} across ${plural(rings.length, 'project')}. Arrow keys move between tasks, Enter opens one.`;
-  return `<svg class="dial" viewBox="-300 -300 600 600" role="group" aria-label="${esc(sum)}" data-rove style="--fs:${n1(13.2 * k)}px"><path class="datum" d="M0 -92V-262"/><circle class="xpr" r="96"/><path class="xp" d="${days}"/><path class="ticks" d="${ticks}"/>${base}${label}${months}<g class="wires">${links}</g>${marks}${goals}
+  return `<svg class="dial" viewBox="-300 -300 600 600" role="group" aria-label="${esc(sum)}" data-rove style="--fs:${n1(13.2 * k)}px">${LENS}<path class="datum" d="M0 -92V-262"/><circle class="xpr" r="96"/><path class="xp" d="${days}"/><path class="ticks" d="${ticks}"/>${base}${label}${months}<g class="wires">${links}</g>${marks}${goals}
   <g class="hand"><path d="M${P(82, now)}L${P(252, now)}"/><path class="tip" d="M${P(249, now)}L${P(262, now - 2.4)}L${P(262, now + 2.4)}Z"/></g><a href="#stats" aria-label="All stats. ${statLine(sc)}" class="core">${wedges(sc, 76)}</a></svg>`;
+}
+
+/* ---------- the dial is a lens lying on the drawing ----------
+   The page's own grid is redrawn bent, as it would look through a dome of glass: a point r from the middle shows the
+   paper at r(1 - a(1 - r2/R2)), so lines swell in the centre, crowd at the edge and meet the flat grid outside. */
+const R = 239, LENS = `<defs><radialGradient id="lens-shade"><stop offset=".8" stop-color="#040a5c" stop-opacity=".62"/><stop offset="1" stop-color="#040a5c" stop-opacity="0"/></radialGradient>
+  <radialGradient id="lens-bulge"><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset=".86" stop-color="#fff" stop-opacity=".07"/><stop offset=".97" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity=".34"/></radialGradient>
+  <linearGradient id="lens-rim" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".42" stop-color="#fff" stop-opacity=".34"/><stop offset=".62" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity=".85"/></linearGradient>
+  <linearGradient id="lens-shine" gradientUnits="userSpaceOnUse" x1="-216" y1="79" x2="-129" y2="-191"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".72"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+  <g class="lens" aria-hidden="true"><circle class="shade" cx="7" cy="13" r="272"/><circle class="pane0" r="${R}"/><path class="bent"/><path class="bent big"/><circle class="bulge" r="${R}"/><g class="shine"><path d="M${P(R - 9, 160)}${arc(R - 9, 160, 236)}"/></g><circle class="rim2" r="${R - 4}"/><circle class="rim" r="${R}"/></g>`;
+function lens() {
+  const g = document.querySelector('.dial .lens'), f = g?.closest('.field')?.getBoundingClientRect(), b = g?.ownerSVGElement.getBoundingClientRect(), u = b?.width / 600; if (!u) return;
+  const cx = b.left + b.width / 2 - f.left, cy = b.top + b.height / 2 - f.top, a = .34, at = q => { let r = q / (1 - a); for (let i = 0; i < 7; i++) r -= (r * (1 - a * (1 - r * r / R / R)) - q) / (1 - a + 3 * a * r * r / R / R); return r };
+  const line = (c, turn) => { const h = Math.sqrt(R * R - c * c); return 'M' + Array.from({ length: 25 }, (_, i) => { const t = -h * Math.cos(Math.PI * i / 24), q = Math.hypot(c, t), k = q < .5 ? 1 / (1 - a) : at(q) / q; return turn ? `${n1(t * k)} ${n1(c * k)}` : `${n1(c * k)} ${n1(t * k)}` }).join('L') };
+  const grid = (step, skip) => { let d = ''; for (const [o, turn] of [[cx, 0], [cy, 1]]) for (let i = Math.ceil((o - R * u) / step); i * step < o + R * u; i++) { const c = (i * step - .5 - o) / u; if (Math.abs(c) < R - 1 && !(skip && i % skip === 0)) d += line(c, turn) } return d };
+  const [thin, big] = g.querySelectorAll('.bent'); thin.setAttribute('d', grid(24, 5)); big.setAttribute('d', grid(120));
 }
 
 /* ---------- charts drawn to the width they are given ---------- */
@@ -94,7 +110,7 @@ const CH = {
 /* balances carry forward until you update them */
 const balAt = (a, m) => { const k = Object.keys(a.hist || {}).filter(x => x <= m).sort().pop(); return k ? +a.hist[k] : null };
 const worthAt = m => { const v = all('accounts').map(a => [balAt(a, m), a.kind]).filter(x => x[0] !== null); return v.length ? v.reduce((t, [n, k]) => t + (k === 'owe' ? -n : n), 0) : null };
-const draw = () => document.querySelectorAll('[data-chart]').forEach(el => CH[el.dataset.chart]?.(el));
+const draw = () => { lens(); document.querySelectorAll('[data-chart]').forEach(el => CH[el.dataset.chart]?.(el)) };
 
 /* 28 days of one number as thin bars */
 function spark(k, max, stat, title, unit = '') {

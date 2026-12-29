@@ -7,16 +7,18 @@ const go = v => { location.hash = v }, view = () => { const v = location.hash.sl
 
 /* ---------- what is on screen, and the few choices this device remembers ---------- */
 Object.assign(ui, { date: today(), hw: today(), month: today().slice(0, 7), pmode: innerWidth < 760 ? 'week' : 'month', zoom: 9, track: 'job', fproj: '', fstat: '', note: '', nk: '', mi: 0, what: null, timer: null, fill: null, dlg: '' });
-const PREFS = ['pmode', 'zoom', 'track', 'look'];
+const PREFS = ['pmode', 'zoom', 'track', 'look', 'solid'];
 try { const p = JSON.parse(localStorage.getItem(LS + '-ui')) || {}; for (const k of PREFS) if (p[k] !== undefined) ui[k] = p[k]; if (ui.look) document.documentElement.dataset.mode = ui.look; ui.timer = JSON.parse(localStorage.getItem(LS + '-timer')) } catch { }
 /* a session as saved here. One from the version before had a task and no list, and anything else odd is let go */
 const session = x => { if (!x || !(x.end > 0 && x.start > 0)) return null; if (!x.list) x = { ...x, i: 0, list: [{ c: x.task ? 'tasks' : '', id: x.task || '', m: Math.round((x.end - x.start) / 6e4) }] }; return Array.isArray(x.list) && x.list[x.i] ? x : null };
 ui.timer = session(ui.timer);
 const remember = () => { try { localStorage.setItem(LS + '-ui', JSON.stringify(Object.fromEntries(PREFS.map(k => [k, ui[k]])))) } catch { } };
+/* solid panels: chosen here, asked for by the device, or needed because the browser cannot blur */
+const less = matchMedia('(prefers-reduced-transparency:reduce)'), blurs = ['', '-webkit-'].some(p => CSS.supports(p + 'backdrop-filter', 'blur(1px)')), solid = () => document.documentElement.toggleAttribute('data-solid', !!ui.solid || less.matches || !blurs); solid(); less.addEventListener?.('change', solid);
 const setLook = l => { ui.look = l; if (l) document.documentElement.dataset.mode = l; else delete document.documentElement.dataset.mode; remember() };
 
 let tt, sv; const pop = (el, on) => { try { on ? el.showPopover() : el.hidePopover() } catch { } };
-hook.toast = (m, u) => { const el = $('#toast'); clearTimeout(tt); pop(el, 0); el.innerHTML = `<span>${esc(m)}</span>${u ? `<button type="button" data-act="undo">${u === true || u === 1 ? 'Undo' : esc(u)}</button>` : ''}`; pop(el, 1); tt = setTimeout(() => { el.textContent = ''; pop(el, 0) }, u ? 7000 : 4000) };
+hook.toast = (m, u) => { const el = $('#toast'); clearTimeout(tt); if (boxed) { const later = () => { tt = setTimeout(() => press ? later() : hook.toast(m, u), 140) }; return later() } pop(el, 0); el.innerHTML = `<span>${esc(m)}</span>${u ? `<button type="button" data-act="undo">${u === true || u === 1 ? 'Undo' : esc(u)}</button>` : ''}`; pop(el, 1); tt = setTimeout(() => { el.textContent = ''; pop(el, 0) }, u ? 7000 : 4000) };
 hook.status = (t, bad) => { const el = $('#save'); clearTimeout(sv); el.textContent = t; el.className = bad ? 'bad' : ''; if (!bad && !/^Saving/.test(t)) sv = setTimeout(() => { el.textContent = '' }, 1800) };
 const toast = hook.toast;
 
@@ -124,19 +126,20 @@ function del(c, id) {
 }
 
 /* ---------- command bar: jump, add, find, ask ---------- */
-const ACTIONS = () => [['new:tasks', 'New task'], ['new:goals', 'New goal'], ['new:projects', 'New project'], ['newnote', 'New note'], ['new:pipeline:track=job', 'Add a job'], ['new:people', 'Add someone'], ['new:money', 'Log money'], ['goday:' + today(), 'Plot my day'], ...(ui.timer ? [['stop', 'Stop the focus session']] : [['fill:60', 'I have an hour'], ['start:25:', 'Focus for 25 minutes'], M.savedRoles().length && ['sprint', 'Start an application run']]), ['catch', 'Add or log several things'], ['checkin:weekly', 'Weekly check-in'], ['checkin:monthly', 'Monthly check-in'], ['allweak', 'Weak points'], ['whatgo', 'What if it slips?'], L.cal === 'off' && ['calon', 'Show my Google Calendar'], L.garmin.st === 'on' && ['gread', 'Read my Garmin now'], ['garmin', 'My Garmin'], L.claude && ['ask:', 'Ask Claude'], ['look:night', 'Look: night'], ['look:day', 'Look: day'], ['look:', 'Look: match my device'], ['undo', 'Undo the last change'], ['keys', 'Shortcuts and what you can type'], ['settings', 'Settings and backup']].filter(Boolean);
+const ACTIONS = () => [['new:tasks', 'New task'], ['catch', 'Add or log several things'], ['goday:' + today(), 'Plot my day'], ['logday:' + today(), 'Close the day'], ['logday:' + add(today(), -1), 'Fill in yesterday'], ...(ui.timer ? [['stop', 'Stop the focus session']] : [['fill:60', 'I have an hour'], ['start:25:', 'Focus for 25 minutes'], M.savedRoles().length && ['sprint', 'Start an application run']]), ['newnote', 'New note'], ['new:pipeline:track=job', 'Add a job'], ['new:money', 'Log money'], ['new:people', 'Add someone'], ['new:goals', 'New goal'], ['new:projects', 'New project'], ['checkin:weekly', 'Weekly check-in'], ['checkin:monthly', 'Monthly check-in'], ['allweak', 'Weak points'], ['whatgo', 'What if it slips?'], L.cal === 'off' && ['calon', 'Show my Google Calendar'], L.garmin.st === 'on' && ['gread', 'Read my Garmin now'], ['garmin', 'My Garmin'], L.claude && ['ask:', 'Ask Claude'], ['look:night', 'Look: night'], ['look:day', 'Look: day'], ['look:', 'Look: match my device'], ['undo', 'Undo the last change'], ['keys', 'Shortcuts and what you can type'], ['settings', 'Settings and backup']].filter(Boolean);
 const LABEL = { tasks: 'Task', projects: 'Project', goals: 'Goal', habits: 'Habit', pipeline: 'Pipeline', people: 'Person', notes: 'Note', records: 'Record', bills: 'Regular payment', accounts: 'Balance', money: 'Money' };
 let res = [], ri = 0;
 function command(text = '') { show(`<div class="cmdin"><input id="q" type="text" role="combobox" aria-expanded="true" aria-controls="hits" aria-autocomplete="list" autocomplete="off" spellcheck="false" autofocus aria-label="Search, add a task, log something or ask Claude" placeholder="${L.claude ? 'Search, add, log, or ask Claude' : 'Search, add or log'}" value="${esc(text)}">${L.mic ? '<button type="button" class="btn small" data-act="mic:q" data-mic aria-pressed="false">Speak</button>' : ''}${btn('close', 'Close', 'small quiet')}</div><ul id="hits" role="listbox" aria-label="Results"></ul>`, '', 'cmd'); hits(text) }
 function parsed(o) { return [o.due && `${nice(o.due)}${o.time ? ' ' + o.time : ''}`, o.repeat, o.mins && `${o.mins} min`, S.projects[o.project]?.title, statName[o.stat], o.top && 'top priority'].filter(Boolean).join(', ') }
+const tabbed = () => getComputedStyle($('#tabs')).display !== 'none'; /* on a phone, More starts with the screens that are not in the bar */
 function hits(q) {
-  q = q.trim(); const k = q.toLowerCase(), jump = [...Object.entries(VIEWS).map(([v, l]) => ['go:' + v, l, 'Go to']), ...ACTIONS().map(([a, l]) => [a, l, ''])], jm = q ? jump.filter(j => j[1].toLowerCase().includes(k)) : jump.slice(11).concat(jump.slice(0, 11)), found = [];
+  q = q.trim(); const k = q.toLowerCase(), jump = [...Object.entries(VIEWS).map(([v, l]) => ['go:' + v, l, 'Go to']), ...ACTIONS().map(([a, l]) => [a, l, ''])], jm = q ? jump.filter(j => j[1].toLowerCase().includes(k)) : tabbed() ? [...jump.slice(3, 11).map(([a, l]) => [a, l, '', 'half']), ...jump.slice(11), ...jump.slice(0, 3)] : jump.slice(11).concat(jump.slice(0, 11)), found = [];
   if (q.length > 1) for (const c in LABEL) for (const o of all(c)) if (found.length < 40 && [o.title, o.org, o.label, o.body, o.notes, o.cat, o.kind].join(' ').toLowerCase().includes(k)) found.push([`edit:${c}:${o.id}`, [o.org, o.title, o.label].filter(Boolean).join(', ') || 'Untitled', LABEL[c] + (c === 'tasks' && o.due ? ', ' + lower(nice(o.due)) : '')]);
   const o = q ? M.parseQuick(q, { ...NEW.tasks(), project: '' }) : null, addr = o?.title ? [['cmdadd', `Add “${o.title}”`, parsed(o)]] : [], ask = q && L.claude ? [['cmdask', 'Ask Claude', q]] : [], quest = /\?$|^(what|how|why|should|when|which|can|plan|help|draft|write)\b/i.test(q), first = q.length > 1 && jm.some(j => j[1].toLowerCase().startsWith(k)), named = o && !(o.due || o.mins || o.project || o.repeat || o.top) ? found.filter(f => f[1].toLowerCase().includes(k)).slice(0, 6) : [];
   const did = q ? M.capture(q) : null, tm = q.match(/^(\d{1,3}(?:\.\d+)?)\s*(m|mins?|minutes?|h|hrs?|hours?)$/i), n = tm && Math.round(tm[1] * (/^h/i.test(tm[2]) ? 60 : 1));
   res = q ? [...(did ? [['cmdlog', `Log: ${did.say}`, '']] : []), ...(n >= 10 && n <= 480 ? [['fill:' + n, `Fill ${M.howLong(n)}`, 'The best work that fits']] : []), ...(quest ? ask : []), ...(first ? jm.slice(0, 5) : []), ...named, ...addr, ...found.filter(f => !named.includes(f)).slice(0, 9), ...(first ? [] : jm.slice(0, 5)), ...(quest ? [] : ask)] : jm; ri = 0; paint();
 }
-const paint = () => { const h = $('#hits'); if (!h) return; h.innerHTML = res.map(([a, l, s], i) => `<li id="hit${i}" role="option" aria-selected="${i === ri}" data-act="${esc(a)}"><b>${esc(l)}</b>${s ? `<small>${esc(s)}</small>` : ''}</li>`).join('') || '<li class="soft">No matches.</li>'; $('#q')?.setAttribute('aria-activedescendant', 'hit' + ri) };
+const paint = () => { const h = $('#hits'); if (!h) return; h.innerHTML = res.map(([a, l, s, c], i) => `<li id="hit${i}" ${c ? `class="${c}"` : ''} role="option" aria-selected="${i === ri}" data-act="${esc(a)}"><b>${esc(l)}</b>${s ? `<small>${esc(s)}</small>` : ''}</li>`).join('') || '<li class="soft">No matches.</li>'; $('#q')?.setAttribute('aria-activedescendant', 'hit' + ri) };
 const move = n => { ri = (ri + n + res.length) % res.length; $$('#hits [role=option]').forEach((l, i) => l.setAttribute('aria-selected', i === ri)); $('#hit' + ri)?.scrollIntoView({ block: 'nearest' }); $('#q').setAttribute('aria-activedescendant', 'hit' + ri) };
 
 /* ---------- one line: something you did, or something to do ---------- */
@@ -146,14 +149,14 @@ function catchAll() { show(`<form data-form="catch"><h2>Add or log</h2><label cl
 const readCap = () => { const l = $('#cap').value.split('\n').map(readLine).filter(Boolean); $('#capp').innerHTML = l.slice(0, 8).map(r => `<li>${lineSays(r)}</li>`).join('') + (l.length > 8 ? `<li>and ${l.length - 8} more</li>` : '') };
 const readQuick = () => { const r = readLine(val('quick')), b = $('#quickp'); if (!b) return; b.innerHTML = r && (r.log || parsed(r.o) !== statName[r.o.stat]) ? lineSays(r) : ''; $('.quick .go').textContent = r?.log ? 'Log' : 'Add' };
 const EXAMPLES = [['Email Sam fri 2pm 45m', 'a task with a day, a time and a length'], ['Case study by 14 jan #career !', 'a task with a stat, and top priority'], ['applied to Barclays', 'moves that role to Applied and counts it'], ['ran 5k 24:30', 'distance, minutes, the habit and your record'], ['slept 7.5, 9,000 steps, energy 4', 'three things at once'], ['spent 12 on lunch', 'or saved 50, or earned 80 from tutoring'], ['talked to Sam yesterday', 'for anyone on your People page'], ['worked 90m on the case study', 'focus time on that task'], ['finished the case study', 'ticks the task off'], ['win: ..., note: ..., idea: ...', 'files it in the right place']];
-const KEYS = { n: ['catch', 'Add or log something'], f: ['fillkey', 'How long have you got?'], t: ['go:today', 'Today'], p: ['go:planner', 'Planner'], b: ['go:board', 'Board'], l: ['go:timeline', 'Timeline'], g: ['go:goals', 'Goals'], j: ['jobs', 'Job hunt'], m: ['go:money', 'Money'], h: ['go:health', 'Health'], '?': ['keys', 'This list'] };
+const KEYS = { n: ['catch', 'Add or log something'], f: ['fillkey', 'How long have you got?'], c: ['logday', 'Close the day'], t: ['go:today', 'Today'], p: ['go:planner', 'Planner'], b: ['go:board', 'Board'], l: ['go:timeline', 'Timeline'], g: ['go:goals', 'Goals'], j: ['jobs', 'Job hunt'], m: ['go:money', 'Money'], h: ['go:health', 'Health'], '?': ['keys', 'This list'] };
 
 /* ---------- Claude ---------- */
 let ctl = null, reply = null;
 const wait = m => `<div class="thinking" role="status"><p>${m}</p>${btn('askstop', 'Stop', 'small')}</div>`;
 function askDlg(q = '', run) {
   const P = [['Challenge my plan', 'Challenge my plan. What is unrealistic, what is missing, and what should I drop?'], ['Plan next week', 'Plan next week around my calendar and my weekly limit. Give the few things that matter most, with a date for each.'], ['What should I drop?', 'What should I drop or park right now, and why?'], ['Fill the blank months', 'The plan runs out. For each main project, propose the next stage after its last date.']];
-  show(`<form data-form="ask"><h2>Ask Claude</h2><p class="soft">Claude reads your plan, goals, pipeline and week, then answers. It uses your own Claude allowance.</p><label class="f">What do you want to know or change?<textarea id="askq" rows="3" autofocus>${esc(q)}</textarea></label><div class="acts presets">${P.map(([l, t]) => btn('askset:' + encodeURIComponent(t), l, 'small')).join('')}</div><div id="reply" aria-live="polite"></div><div class="ft"><span>${L.mic ? '<button type="button" class="btn" data-act="mic:askq" data-mic aria-pressed="false">Speak</button>' : ''}</span><span class="acts">${btn('close', 'Close')}<button class="btn go">Ask</button></span></div></form>`, 'ask:' + encodeURIComponent(q)); if (run) runAsk();
+  show(`<form data-form="ask"><h2>Ask Claude</h2><p class="soft">Claude reads your plan, goals, pipeline, week, training and sleep, then answers. It uses your own Claude allowance.</p><label class="f">What do you want to know or change?<textarea id="askq" rows="3" autofocus>${esc(q)}</textarea></label><div class="acts presets">${P.map(([l, t]) => btn('askset:' + encodeURIComponent(t), l, 'small')).join('')}</div><div id="reply" aria-live="polite"></div><div class="ft"><span>${L.mic ? '<button type="button" class="btn" data-act="mic:askq" data-mic aria-pressed="false">Speak</button>' : ''}</span><span class="acts">${btn('close', 'Close')}<button class="btn go">Ask</button></span></div></form>`, 'ask:' + encodeURIComponent(q)); if (run) runAsk();
 }
 async function runAsk() {
   const q = val('askq'), box = $('#reply'); if (!q) return $('#askq').focus(); ctl?.abort(); const me = ctl = new AbortController(); box.innerHTML = wait('Thinking. This can take up to a minute.');
@@ -193,6 +196,16 @@ const lateTo = d => { const map = {}; for (const t of all('tasks').filter(t => l
 /* put a task at a time on a day, moving its date only if it has to */
 const place = (id, d, hm) => { const t = S.tasks[id]; if (!t) return []; const v = !t.due || t.due < d ? { ...t, ...M.rhythm(t), start: t.due && t.start ? add(t.start, diff(t.due, d)) : '', due: d, slots: {}, status: t.status === 'ideas' ? 'todo' : t.status } : t; return [['tasks', id, M.placeAt(v, d, hm)]] };
 
+/* ---------- one day, all in one place: what got done, how it went, what comes first tomorrow. Each part saves as you go ---------- */
+const DAY = [d => M.habitBtns(d), d => `<p class="f">Energy, 1 low to 5 high</p>${M.five('energy', S.days[d]?.energy, d)}${d === today() ? M.firstMove('dFirst', M.moves()) : ''}`];
+function dayDlg(d, from) {
+  const T = today(); if (!isDate(d) || d > T) d = T; const step = (n, l) => btn(`logday:${add(d, n)}:${n}`, l, '', add(d, n) > T ? 'disabled' : ''), part = i => `<div data-part="${i}" data-d="${d}">${DAY[i](d)}</div>`;
+  show(`<div class="bar"><h2 tabindex="-1" autofocus>${d === T ? 'Close the day' : fmt(d, { weekday: 'long', day: 'numeric', month: 'long' })}</h2><span class="join">${step(-1, 'Day before')}${step(1, 'Day after')}</span></div>${part(0)}<label class="f">What went well?<textarea id="dWin" rows="2" data-day="win" data-on="${d}" placeholder="One line is enough">${esc(S.days[d]?.win)}</textarea></label>${part(1)}<div class="fg four">${M.logInputs(d, 'g', k => `data-day="${k}" data-on="${d}"`)}</div><div class="ft"><span class="soft small">It saves as you go.</span>${btn('close', 'Done', 'go')}</div>`, 'logday:' + d);
+  if (from) ($(`.join [data-act$=":${from}"]:not(:disabled)`, dlg) || $('.join button', dlg)).focus();
+}
+/* redrawn after every change, with the focus left where it was */
+function dayFresh() { for (const b of $$('[data-part]', dlg)) { const f = document.activeElement, at = b.contains(f) && (f.id ? '#' + f.id : `[data-act="${f.dataset.act}"]`); b.innerHTML = DAY[b.dataset.part](b.dataset.d); if (at) $(at, b)?.focus() } }
+
 /* ---------- old adverts, one at a time ---------- */
 let queue = [];
 function triage() {
@@ -213,7 +226,7 @@ Object.assign(hook, { watch: watchFresh, garmin: () => { if (!dlg.open || !$('.g
 function settings() {
   const c = cfg();
   show(`<form data-form="settings"><h2>Settings</h2><div class="fg">${N('sApply', 'Applications a week', c.applyTarget)}${N('sFocus', 'Focus hours a week', c.focusTarget)}${N('sWeek', 'Most hours to plan in a week', c.weekHours)}${N('sWip', 'Most tasks in Doing', c.wip)}${N('sStart', 'Day starts at, hour', c.dayStart, 'max="23"')}${N('sEnd', 'Day ends at, hour', c.dayEnd, 'max="24"')}${N('sBud', 'Monthly spending limit, £', c.budget || '')}${N('sStep', 'Raise income by, £ a month', c.incomeStep || '')}<label class="f full">About you, for Claude to read: CV, strengths, what you want<textarea id="sAbout" rows="4" placeholder="Only sent when you press an Ask Claude button">${esc(c.about)}</textarea></label><label class="f check full"><input type="checkbox" id="sSound" ${c.quiet ? '' : 'checked'}>Play a sound when a focus session ends</label><label class="f check full"><input type="checkbox" id="sKeys" ${c.keys === false ? '' : 'checked'}>Single-key shortcuts, such as N to add. Press ? to see them all</label></div><div class="ft"><span></span><span class="acts">${btn('close', 'Close')}<button class="btn go">Save</button></span></div></form>
-  <hr><h3>Look</h3>${M.seg('look', [['', 'Match my device'], ['day', 'Day'], ['night', 'Night']], ui.look || '', 'Look')}
+  <hr><h3>Look</h3>${M.seg('look', [['', 'Match my device'], ['day', 'Day'], ['night', 'Night']], ui.look || '', 'Look')}<label class="f check"><input type="checkbox" id="sSolid" ${ui.solid ? 'checked' : ''}><span>Solid panels<small>Turns the glass off, if this device feels slow or the text is hard to read</small></span></label>
   <hr><h3>Google Calendar</h3><div id="calbox"></div>
   <hr><h3>Garmin</h3><div class="gbox"></div>
   ${L.app ? `<hr><h3>Use it as an app</h3><p class="soft">${L.app === 'installed' ? 'Max27 is installed on this computer.' : 'Give Max27 its own window and icon on this computer.'}</p>${btn('install', L.app === 'installed' ? 'Open the app' : 'Install Max27', 'small')}` : ''}
@@ -227,7 +240,7 @@ const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = M
 async function pack(t) { let b = new TextEncoder().encode(t), z = 0, o = ''; if (window.CompressionStream) { b = await squash(b, new CompressionStream('gzip')); z = 1 } for (let i = 0; i < b.length; i += 3e4) o += String.fromCharCode(...b.subarray(i, i + 3e4)); return [btoa(o), z] }
 async function unpack(t, z) { const b = Uint8Array.from(atob(t), c => c.charCodeAt(0)); return new TextDecoder().decode(z ? await squash(b, new DecompressionStream('gzip')) : b) }
 async function copyList() { const x = await bak('index').get(); if (x.metadata?.fromCache) throw Error('not confirmed'); return { ...(x.data()?.days || {}) } }
-let copying = false, back = null;
+let copying = false, back = null, tries = 0;
 async function dailyCopy() {
   const T = today(), n = M.sum(NAMES, c => all(c).length); if (copying || st.mode !== 'cloud' || st.hold || !n) return; copying = true;
   try {
@@ -236,7 +249,8 @@ async function dailyCopy() {
     const [d, z] = await pack(t), k = `${T}-${uid()}`, parts = Math.ceil(d.length / 2e5); for (let i = 0; i < parts; i++) await bak(`${k}-${i}`).set({ d: d.slice(i * 2e5, (i + 1) * 2e5) });
     l[T] = { k, parts, z, n, h, at: new Date().toISOString() }; const keep = M.keepDays(Object.keys(l)), old = Object.keys(l).filter(x => !keep.includes(x)).map(x => { const o = l[x]; delete l[x]; return o });
     await bak('index').set({ days: l }); for (const o of old) for (let i = 0; i < o.parts; i++) await bak(`${o.k}-${i}`).delete();
-  } catch { } finally { copying = false }
+    tries = 0;
+  } catch { if (tries++ < 6) setTimeout(dailyCopy, 6e5) } finally { copying = false }
 }
 async function showCopies() {
   const say = h => { const b = $('#copies'); if (b) b.innerHTML = h }; if (!$('#copies')) return; back = null; const what = 'Max27 copies everything the first time you open it each day. It keeps two weeks of copies, then one for each month.';
@@ -288,7 +302,7 @@ const A = {
   stepdone: id => { const p = S.pipeline[id]; if (p) tx(...M.doneOps('pipeline', p)) }, catch: () => catchAll(), jobs: () => { ui.track = 'job'; remember(); A.go('pipeline'); if (view() === 'pipeline') render() }, keys: () => show(`<h2>Shortcuts and what you can type</h2><h3>Type it in the box on Today, or press N</h3><dl class="says">${EXAMPLES.map(([a, l]) => `<div><dt>${esc(a)}</dt><dd>${l}</dd></div>`).join('')}</dl><h3>Keys</h3><dl class="says keys">${Object.entries(KEYS).map(([k, [, l]]) => `<div><dt><kbd>${up(k)}</kbd></dt><dd>${l}</dd></div>`).join('')}<div><dt><kbd>Ctrl K</kbd></dt><dd>Find, add or ask</dd></div><div><dt><kbd>Ctrl Z</kbd></dt><dd>Undo, up to 50 steps</dd></div></dl><div class="ft"><span></span>${btn('close', 'Close')}</div>`, 'keys'),
   prepplan: id => { const p = S.pipeline[id]; if (!p) return; const T = today(), at = n => { const d = add(p.next || add(T, 7), -n); return d > T ? d : T }, project = all('projects').filter(x => x.stat === 'career').sort((a, b) => (a.order || 0) - (b.order || 0))[0]?.id || '', base = { status: 'todo', stat: 'career', project, top: true }, [a, b, c] = [uid() + 'a', uid() + 'b', uid() + 'c']; if (dlg.open) dlg.close(); tx([['tasks', a, { ...base, title: `Research ${p.org} and the role`, size: 'M', due: at(3), order: Date.now() }], ['tasks', b, { ...base, title: `Write out six examples for ${p.org}`, size: 'M', due: at(2), after: a, order: Date.now() + 1 }], ['tasks', c, { ...base, title: `Practise the ${p.org} interview out loud`, size: 'M', due: at(1), after: b, order: Date.now() + 2 }]], 'Three prep tasks added') },
   tick: id => M.setStatus(id, S.tasks[id].status === 'done' ? 'todo' : 'done'), step1: (id, i) => { const t = S.tasks[id], l = M.steps(t); l[i].d = !l[i].d; patch('tasks', id, { steps: l.map(s => (s.d ? 'x ' : '') + s.t).join('\n') }) },
-  habit: (h, d) => day(d, { habits: { ...(S.days[d]?.habits || {}), [h]: !S.days[d]?.habits?.[h] } }), five: (k, v, d) => day(d, { [k]: S.days[d]?.[k] == v ? '' : +v }), another: () => { ui.mi++; render() },
+  habit: (h, d) => day(d, { habits: { ...(S.days[d]?.habits || {}), [h]: !S.days[d]?.habits?.[h] } }), five: (k, v, d) => day(d, { [k]: S.days[d]?.[k] == v ? '' : +v }), another: () => { ui.mi++; render() }, logday: (d, from) => { document.activeElement?.blur(); dayDlg(d || today(), from) },
   pmode: m => { ui.pmode = m; remember(); render() }, step: n => { const m = ui.pmode; ui.date = n === '0' ? today() : m === 'day' ? add(ui.date, +n) : m === 'week' ? add(ui.date, 7 * n) : addMonth(ui.date.slice(0, 7) + '-01', m === 'year' ? 12 * n : +n); render() },
   goday: d => { ui.date = d; ui.pmode = 'day'; if (dlg.open) dlg.close(); view() === 'planner' ? render() : go('planner') }, goweek: d => { ui.date = d; ui.pmode = 'week'; if (dlg.open) dlg.close(); view() === 'planner' ? render() : go('planner') },
   plot: d => { const ops = M.plotDay(d); if (!ops.length) return toast('Nothing left to place, or no gap is long enough.'); tx(ops, `${plural(ops.length, 'task')} placed in your free time`) },
@@ -340,15 +354,23 @@ const forms = {
   calcheck: f => calBusy($('.go', f), async () => { const T = today(), done = { ...(cfg().gcal || {}) }, sun = add(monday(T), 6), end = add(addMonth(T.slice(0, 7) + '-01', 1), -1), from = { daily: T, weekly: sun, monthly: end }; let n = 0; for (const k of ['daily', 'weekly', 'monthly']) if ($('#ck_' + k).checked && val('ct_' + k)) { done[k] = await L.addEvent(L.checkEvent(k, from[k], val('ct_' + k))); n++; set({ gcal: { ...done } }); $('#ck_' + k).checked = false } dlg.close(); toast(n ? `${plural(n, 'reminder')} added to Google Calendar` : 'Nothing was ticked.') })
 };
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.dataset.form === 'settings') { forms.about = val('sAbout'); forms.sound = !$('#sSound').checked; forms.keys = $('#sKeys').checked } forms[e.target.dataset.form]?.(e.target) });
-document.addEventListener('change', e => {
-  const x = e.target, d = x.dataset; if (x.id === 'e_source') whens(); if (d.ui) { ui[d.ui] = x.value; render() } if (d.cal) L.pick(L.list[d.cal].id, x.checked);
-  if (d.day) { const v = x.value.trim(); if (String(S.days[today()]?.[d.day] ?? '') !== v) day(today(), { [d.day]: x.type === 'number' ? (v === '' ? '' : +v) : v }, 'Logged') } if (d.note === 'date') patch('notes', ui.note, { date: x.value }); if (d.slot && x.value) tx(place(d.slot, ui.date, x.value), `Placed at ${x.value}`);
+/* a box hands over what was typed at the very moment the next button is pressed, so the redraw it causes waits for that press */
+let boxed = false, owe = 0, half = null, ht = 0;
+const taken = x => { boxed = x.matches('textarea,input:not([type=checkbox],[type=file])'); try { changed(x) } finally { boxed = false } };
+/* a date or time box says it changed after every key, even at year 2 or minute 1. It is taken when the typing stops or the box is left */
+const whole = () => { clearTimeout(ht); const x = half; half = null; if (x?.isConnected && !(x.type === 'date' && x.value && x.value < '2000')) taken(x) };
+document.addEventListener('change', e => { const x = e.target; if (!x.matches('[data-note=date],[data-slot]')) return taken(x); half = x; clearTimeout(ht); ht = setTimeout(whole, 1000) });
+document.addEventListener('focusout', e => { if (half && e.target === half) whole() });
+function changed(x) {
+  const d = x.dataset; if (x.id === 'e_source') whens(); if (d.ui) { ui[d.ui] = x.value; render() } if (d.cal) L.pick(L.list[d.cal].id, x.checked);
+  if (d.day) { const v = x.value.trim(), on = d.on || today(); if (String(S.days[on]?.[d.day] ?? '') !== v) day(on, { [d.day]: x.type === 'number' ? (v === '' ? '' : +v) : v }, 'Logged') } if (d.note === 'date') patch('notes', ui.note, { date: x.value }); if (d.slot && x.value) tx(place(d.slot, ui.date, x.value), `Placed at ${x.value}`);
   if ('first' in d) { const tm = add(today(), 1), hm = p2(cfg().dayStart) + ':00', old = S.tasks[d.first], ops = []; if (old && old.id !== x.value && M.timeOn(old, tm) === hm) ops.push(['tasks', old.id, M.placeAt(old, tm, '')]); if (x.value) ops.push(...place(x.value, tm, hm)); tx(ops, x.value ? `First thing tomorrow, ${hm}` : 'Cleared') }
+  if (x.id === 'sSolid') { ui.solid = x.checked; solid(); remember() }
   if (x.matches('.gfile') && x.files.length) L.garmin.files([...x.files]);
   if (x.id === 'bakf' && x.files[0]) x.files[0].text().then(restore, () => { $('#err').textContent = 'That file could not be read.' });
-});
+}
 /* notes save as you type without redrawing the editor */
-let nt = 0, was = null; const flush = () => { if (nt) { clearTimeout(nt); nt = 0; if (S.notes[ui.note]) M.push('notes', ui.note, was) } };
+let nt = 0, was = null; const flush = () => { if (half) whole(); if (nt) { clearTimeout(nt); nt = 0; if (S.notes[ui.note]) M.push('notes', ui.note, was) } };
 document.addEventListener('input', e => { if (e.target.id === 'q') return hits(e.target.value); if (e.target.id === 'quick') return readQuick(); if (e.target.id === 'cap') return readCap(); const k = e.target.dataset.note; if (!k || k === 'date' || !S.notes[ui.note]) return; const id = ui.note; if (!nt) was = S.notes[id]; S.notes[id] = { ...S.notes[id], [k]: e.target.value, updated: new Date().toISOString() }; clearTimeout(nt); nt = setTimeout(() => { nt = 0; M.push('notes', id, was) }, 600); $('#nList').innerHTML = M.noteList(M.noteSet()) });
 addEventListener('pagehide', () => { flush(); M.keepNow() }); addEventListener('online', M.retry); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') M.retry(); else { flush(); M.keepNow() } });
 document.addEventListener('keydown', e => {
@@ -366,6 +388,7 @@ document.addEventListener('keydown', e => {
   if ((e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !dlg.open && !/INPUT|TEXTAREA|SELECT/.test(t.tagName))) { e.preventDefault(); command() }
 });
 dlg.addEventListener('click', e => { if (e.target === dlg && !$('form', dlg)) dlg.close() });
+dlg.addEventListener('cancel', () => document.activeElement?.blur());   // so a line still being written is saved, not lost
 dlg.addEventListener('close', () => { if (dlg.open) return; ed = null; ui.dlg = ''; ctl?.abort(); if (L.hearing) L.dictate(); dlg.innerHTML = ''; render() });
 
 /* ---------- pointing: a small label, and the chain a task belongs to ---------- */
@@ -436,32 +459,37 @@ function drawWires() {
 /* bring the run into view, ready for Enter */
 const toRun = () => setTimeout(() => { const b = $('#move .btn.go') || $('#move button'); if (!b) return; b.focus({ preventScroll: true }); const r = $('#move').getBoundingClientRect(); if (r.top < 60 || r.top > innerHeight * .6) scrollBy(0, r.top - 90) }, 30);
 const overlay = () => { M.draw(); drawLead(); drawWires() };
+/* the lights behind the glass: each stat glows with what it earned in the last seven days. 60 XP is a full light */
+const glow = () => { const T = today(), w = M.tally(M.xpEvents().filter(e => e.d > add(T, -7) && e.d <= T)); $$('#room i').forEach((e, i) => e.style.setProperty('--g', Math.min(1, w[STATS[i][0]] / 60).toFixed(2))) };
+/* and the light on the dial follows the pointer round its edge */
+let turn = 0; if (matchMedia('(hover:hover) and (prefers-reduced-motion:no-preference)').matches) addEventListener('pointermove', e => { const g = $('.lens .shine'); if (!g || e.pointerType !== 'mouse') return; const b = g.ownerSVGElement.getBoundingClientRect(), a = Math.atan2(e.clientY - b.top - b.height / 2, e.clientX - b.left - b.width / 2) * 180 / Math.PI + 162; turn += ((a - turn) % 360 + 540) % 360 - 180; g.style.setProperty('--turn', turn.toFixed(1) + 'deg') }, { passive: true });
 
 /* ---------- drawing the page ---------- */
 let shown = '', stale = false, wide = innerWidth, press = 0, pr = 0;
 /* news waits for a press to finish. Without this the button under a finger is swapped for a new one and the tap is lost */
-const calm = () => { press = 0; if (stale) render(true) };
+const calm = () => { press = 0; if (owe) render(); else if (stale) render(true) };
 addEventListener('pointerdown', () => { press = 1; clearTimeout(pr); pr = setTimeout(calm, 1500) }, true);
 for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { clearTimeout(pr); pr = setTimeout(calm, 60) }, true);
 const oops = `<div class="in"><h1>This screen could not be drawn</h1><p style="margin:10px 0 18px">Your data is safe and the other screens still work. If it happens again, open Settings and go back to a safety copy.</p><div class="acts">${btn('settings', 'Open settings', 'go')}</div></div>`;
 function render(remote) {
   if (!st.ready) return; calFresh(); const root = $('#view'), f = document.activeElement, typing = root.contains(f) && /INPUT|TEXTAREA|SELECT/.test(f.tagName) && f.type !== 'checkbox';
-  if (remote && (press || typing || dr || dlg.open)) { stale = true; return } stale = false; hideTip();
+  if (half && !boxed) whole(); if (boxed) { clearTimeout(owe); owe = setTimeout(() => press || render(), 120); return }
+  if (remote && (press || typing || dr || dlg.open)) { stale = true; return } stale = false; clearTimeout(owe); owe = 0; hideTip();
   const v = view(), same = shown === v, keep = {}, gw = $('#gwrap'), bx = $('.board')?.scrollLeft; if (v !== 'timeline') ui.what = null;
-  if (same) $$('input[id]:not([data-day]):not([data-note]),textarea[id]:not([data-day]):not([data-note]),#mKind', root).forEach(e => { if (e.type !== 'checkbox' && e.value !== e.defaultValue) keep[e.id] = e.value }); if (gw) ui.gx = [gw.scrollLeft, gw.scrollTop];
+  if (same) $$('input[id],textarea[id],#mKind', root).forEach(e => { if (e.type !== 'checkbox' && e.value !== e.defaultValue && (e === f || !e.dataset.day && !e.dataset.note)) keep[e.id] = e.value }); if (gw) ui.gx = [gw.scrollLeft, gw.scrollTop];
   const fid = root.contains(f) && (f.id ? '#' + CSS.escape(f.id) : f.dataset.act ? `[data-act="${CSS.escape(f.dataset.act)}"]` : ''), sel = typing && /text|search|url|textarea/.test(f.type) ? f.selectionStart : null;
   if (v !== 'today') ui.fill = null; let h; try { h = V[v]() } catch (e) { console.error(e); h = oops } root.innerHTML = h; root.className = 'v-' + v; shown = v;
   if (same) { for (const k in keep) { const e = $('#' + CSS.escape(k)); if (e) e.value = keep[k] } if (fid) { const e = $(fid, root); e?.focus({ preventScroll: true }); if (sel != null) try { e.setSelectionRange(sel, sel) } catch { } } if (bx) $('.board').scrollLeft = bx; if (v === 'today') readQuick() } else { scrollTo(0, 0); if (v === 'board' && innerWidth < 760) $('.board').scrollLeft = $$('.col')[1].offsetLeft - 16 }
   const g = $('#gwrap'); if (g) { if (same && ui.gx) [g.scrollLeft, g.scrollTop] = ui.gx; else g.scrollLeft = Math.max(0, parseFloat($('#gnow').style.left) - 60) }
   $$('#nav a,#tabs a').forEach(a => { a.getAttribute('href') === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current') }); const nav = $('#nav'), cur = $('[aria-current]', nav); if (cur && !same) nav.scrollLeft = cur.offsetLeft - nav.offsetLeft - 60;
-  overlay();
+  overlay(); glow(); dayFresh();
 }
 hook.render = render;
 addEventListener('hashchange', () => { if (dlg.open) dlg.close(); render(); $('#view').focus({ preventScroll: true }) });
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth !== wide) { wide = innerWidth; render(true) } overlay() }, 120) });
 document.fonts?.ready.then(() => st.ready && overlay());
 document.addEventListener('focusout', () => setTimeout(() => stale && render(true), 50));
-let dayNow = today(); setInterval(() => { if (today() !== dayNow) { if (ui.date === dayNow) ui.date = today(); if (ui.hw === dayNow) ui.hw = today(); dayNow = today(); render(true); setTimeout(dailyCopy, 8000) } else if (view() === 'planner' && ui.pmode === 'day') render(true) }, 6e4);
+let dayNow = today(), hour = new Date().getHours(); setInterval(() => { const h = new Date().getHours(), turned = h !== hour; hour = h; if (today() !== dayNow) { if (ui.date === dayNow) ui.date = today(); if (ui.hw === dayNow) ui.hw = today(); dayNow = today(); render(true); setTimeout(dailyCopy, 8000) } else if (turned && view() === 'today' || view() === 'planner' && ui.pmode === 'day') render(true) }, 6e4);
 
 /* ---------- starting up ---------- */
 let draft = null;
