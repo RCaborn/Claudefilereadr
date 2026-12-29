@@ -98,7 +98,7 @@ const draw = () => document.querySelectorAll('[data-chart]').forEach(el => CH[el
 
 /* 28 days of one number as thin bars */
 function spark(k, max, stat, title, unit = '') {
-  const T = today(), ds = Array.from({ length: 28 }, (_, i) => add(T, i - 27)), v = ds.map(d => +S.days[d]?.[k] || 0), got = v.filter(Boolean), top = Math.max(max, ...v);
+  const T = today(), ds = Array.from({ length: 28 }, (_, i) => add(T, i - 27)), v = ds.map(d => +M.dayOf(d)[k] || 0), got = v.filter(Boolean), top = Math.max(max, ...v);
   return `<section class="sparkbox s-${stat}"><h3>${title}</h3><p class="soft">${got.length ? `Average ${(got.reduce((a, b) => a + b) / got.length).toLocaleString('en-GB', { maximumFractionDigits: 1 })}${unit}, last 28 days` : 'Nothing logged in the last 28 days'}</p>${!got.length ? '' : `<div class="spark">${v.map((n, i) => `<i class="${n ? '' : 'z'}" ${n ? `style="height:${n1(Math.min(100, n / top * 100))}%"` : ''} data-tip="${fmt(ds[i])}: ${n ? n.toLocaleString('en-GB') + unit : 'not logged'}"></i>`).join('')}</div>`}</section>`;
 }
 /* every day of the year, darker for more XP */

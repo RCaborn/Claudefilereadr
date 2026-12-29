@@ -13,12 +13,13 @@ let rf = 0; const refresh = () => { rf ||= setTimeout(() => { rf = 0; hook.rende
 /* ---------- Google Calendar ---------- */
 let mcp = null; const raw = {}, watching = {}, wanted = new Set();
 const body = r => { if (r?.payload && typeof r.payload === 'object') return r.payload; for (const b of r?.content || []) if (b?.type === 'text') try { return JSON.parse(b.text) } catch { } return {} };
-const calErr = e => ({
-  needs_reauth: 'Google Calendar has signed out. Reconnect it in claude.ai under Settings, Connectors.', server_not_connected: 'Google Calendar is not connected to your Claude account. Add it in claude.ai under Settings, Connectors.',
-  selection_required: 'You have more than one Google Calendar connected. Choose one when Claude asks, then try again.', approval_required: 'Claude needs your approval to read the calendar. Press the button and allow it.',
-  not_in_manifest: 'Google Calendar is switched off for this page. Turn it on in the page’s permissions, then try again.', not_granted: 'Google Calendar is switched off for this page. Turn it on in the page’s permissions, then try again.',
-  consent_required: 'Google Calendar was not allowed for this page. Press the button to be asked again.', blocked_by_policy: 'Google Calendar is not available to this page.', capability_disabled: 'Google Calendar cannot be used in this window. Open Max27 in claude.ai.',
-  rate_limited: 'Google Calendar is being asked too often. Wait a minute, then try again.', cancelled: 'That was cancelled.', held_export: e.message || 'Google Calendar cannot be used in this copy of the page.' })[e?.code] || 'Google Calendar did not answer. Try again in a minute.';
+/* the same words for any connector the page uses */
+const calErr = (e, n = GC) => ({
+  needs_reauth: `${n} has signed out. Reconnect it in claude.ai under Settings, Connectors.`, server_not_connected: `${n} is not connected to your Claude account. Add it in claude.ai under Settings, Connectors.`,
+  selection_required: `You have more than one ${n} connected. Choose one when Claude asks, then try again.`, approval_required: 'Claude needs your approval to read it. Press the button and allow it.',
+  not_in_manifest: `${n} is switched off for this page. Turn it on in the page’s permissions, then try again.`, not_granted: `${n} is switched off for this page. Turn it on in the page’s permissions, then try again.`,
+  consent_required: `${n} was not allowed for this page. Press the button to be asked again.`, blocked_by_policy: `${n} is not available to this page.`, capability_disabled: `${n} cannot be used in this window. Open Max27 in claude.ai.`,
+  rate_limited: `${n} is being asked too often. Wait a minute, then try again.`, cancelled: 'That was cancelled.', held_export: e?.message || `${n} cannot be used in this copy of the page.` })[e?.code] || `${n} did not answer. Try again in a minute.`;
 const denied = e => ['not_in_manifest', 'not_granted', 'blocked_by_policy', 'approval_required', 'server_not_connected', 'consent_required', 'held_export', 'user_changed', 'capability_disabled'].includes(e?.code);
 function fail(e) { L.msg = calErr(e); if (denied(e)) { stop(); L.cal = 'error'; ext.events = [] } else if (L.cal !== 'on') L.cal = 'error'; refresh() }
 const stop = () => { for (const k in watching) { watching[k](); delete watching[k] } for (const k in raw) delete raw[k] };
@@ -148,11 +149,11 @@ function listen(d) {
 
 /* ---------- start-up: each one arrives in its own time ---------- */
 async function links() {
-  use('mcp').then(m => { mcp = m; if (!m) return; L.cal = 'off'; if (cfg().cal) { L.cal = 'loading'; watching.list = m.watchTool(GC, 'list_calendars', {}, ev => { if (ev.type === 'error') return fail(ev.error); const j = body(ev.result); if (L.cal !== 'on' || j.calendars?.length !== L.list.length) setCals(j) }, { cache: { staleTime: 36e5, gcTime: 6048e5 } }) } refresh() });
+  use('mcp').then(m => { mcp = m; if (!m) return; L.garmin?.start(m); L.cal = 'off'; if (cfg().cal) { L.cal = 'loading'; watching.list = m.watchTool(GC, 'list_calendars', {}, ev => { if (ev.type === 'error') return fail(ev.error); const j = body(ev.result); if (L.cal !== 'on' || j.calendars?.length !== L.list.length) setCals(j) }, { cache: { staleTime: 36e5, gcTime: 6048e5 } }) } refresh() });
   use('sample').then(async s => { if (!s) return; L.claude = s; try { L.web = !!(await s.limits()).webSearch } catch { } refresh() });
   use('dictation').then(d => { if (d) { listen(d); refresh() } });
   use('downloads').then(d => { L.save = d; if (d) refresh() });
   use('desktop').then(async d => { try { const s = await d?.install?.state(); if (s === 'available' || s === 'installed' && d.install.open) { L.app = s; refresh() } } catch { } L.desk = d });
 }
-Object.assign(L, { start: links, connect, disconnect, pick, want, addEvent, taskEvent, checkEvent, calErr, claude: null, ask: claude, askErr, planPrompt, planText, readPlan, planOps, jobPrompt, readJob, rolesPrompt, readRoles, dictate, readEvent: read });
+Object.assign(L, { start: links, refresh, connect, disconnect, pick, want, addEvent, taskEvent, checkEvent, calErr, claude: null, ask: claude, askErr, planPrompt, planText, readPlan, planOps, jobPrompt, readJob, rolesPrompt, readRoles, dictate, readEvent: read });
 })();

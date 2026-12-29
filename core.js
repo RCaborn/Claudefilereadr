@@ -69,6 +69,14 @@ const MEND = { date: mendDate,
   num: x => { if (typeof x === 'string') { if (!x.trim()) return ''; x = +x.replace(/[£,\s]/g, '') } return typeof x === 'number' && isFinite(x) ? x : undefined },
   text: x => typeof x === 'string' ? x : Array.isArray(x) ? x.filter(y => typeof y !== 'object').join('\n') : typeof x === 'object' ? undefined : String(x) };
 const pairs = (x, key, val) => { const o = {}; if (x && typeof x === 'object' && !Array.isArray(x)) for (const k in x) { const a = key(k), b = val(x[k]); if (a && b !== '' && b !== undefined) o[a] = b } return o };
+/* what a watch saw on a day: numbers, its activities by start time, and which habits it has ticked once already */
+const WNUM = ['steps', 'sleep', 'rhr', 'hrv', 'score', 'bb'], WACT = { t: 'text', n: 'text', at: 'time', km: 'num', sec: 'num', hr: 'num' };
+const watchDay = w => {
+  if (!w || typeof w !== 'object' || Array.isArray(w)) return undefined; const o = {}, obj = x => x && typeof x === 'object' && !Array.isArray(x);
+  for (const k in w) if (WNUM.includes(k)) { const n = MEND.num(w[k]); if (typeof n === 'number') o[k] = n } else if (k === 'did') { if (obj(w.did)) o.did = w.did } else if (k !== 'a') o[k] = w[k];
+  if (obj(w.a)) { o.a = {}; for (const id in w.a) if (obj(w.a[id])) { const a = { ...w.a[id] }; for (const f in WACT) if (f in a) { const x = WACT[f] === 'time' ? mendTime(a[f]) : a[f] === null ? '' : MEND[WACT[f]](a[f]); if (x === '' || x === undefined) delete a[f]; else a[f] = x } o.a[id] = a } }
+  return o;
+};
 /* “To do”, “Weekly” and the like are understood, anything unknown falls back */
 const oneOf = (o, f, l, or) => { if (l.includes(o[f])) return; const x = String(o[f] ?? '').toLowerCase().replace(/[^a-z]/g, ''); o[f] = l.find(y => y.toLowerCase() === x) || or };
 function tidy(c, v, id) {
@@ -81,7 +89,7 @@ function tidy(c, v, id) {
   if (c === 'accounts') { oneOf(o, 'kind', ['own', 'owe'], 'own'); if (o.updated) o.updated = mendDate(o.updated); if ('hist' in o) o.hist = pairs(o.hist, k => /^20\d\d-(0[1-9]|1[0-2])$/.test(k) && k, MEND.num) }
   if (c === 'people') { if (o.every && !(+o.every > 0)) o.every = ''; if ('log' in o) o.log = Array.isArray(o.log) ? o.log.map(mendDate).filter(Boolean) : [] }
   if (c === 'records' && 'log' in o) o.log = Array.isArray(o.log) ? o.log.filter(x => x && mendDate(x.d) && Number.isFinite(+x.v)).map(x => ({ ...x, d: mendDate(x.d), v: +x.v })) : [];
-  if (c === 'days' && 'habits' in o) o.habits = Array.isArray(o.habits) ? Object.fromEntries(o.habits.filter(x => typeof x === 'string').map(x => [x, true])) : o.habits && typeof o.habits === 'object' ? o.habits : {};
+  if (c === 'days' && 'w' in o && !(o.w = watchDay(o.w))) delete o.w; if (c === 'days' && 'habits' in o) o.habits = Array.isArray(o.habits) ? Object.fromEntries(o.habits.filter(x => typeof x === 'string').map(x => [x, true])) : o.habits && typeof o.habits === 'object' ? o.habits : {};
   if (c === 'settings') { if ('calOff' in o && !Array.isArray(o.calOff)) delete o.calOff; for (const k of ['applyTarget', 'focusTarget', 'weekHours', 'wip']) if (k in o && !(o[k] > 0)) delete o[k]; const a = o.dayStart ?? 9, b = o.dayEnd ?? 18; if (!(a >= 0 && a < b && b <= 24)) { delete o.dayStart; delete o.dayEnd } }
   return o;
 }
@@ -368,8 +376,14 @@ function fill(n, skip = [], only = '') {
   if (left >= 25 && out.length < 6) { const m = rest.find(m => (m.c === 'tasks' || isRole(m) && left >= 40) && !out.some(o => o.c === m.c && o.id === m.id)); if (m) take(m, left) }
   return out;
 }
+/* A day as it really was: what was typed, and what the watch saw. A typed night of sleep wins. For the rest the bigger
+   of the two counts, never both, so a run that was typed and recorded is one run */
+const dayOf = d => {
+  const x = S.days[d] || {}, w = x.w; if (!w) return x; const l = Object.values(w.a || {}), big = (k, n) => Math.max(+x[k] || 0, +n || 0) || '';
+  return { ...x, sleep: x.sleep || w.sleep || '', steps: big('steps', w.steps), move: big('move', Math.round(sum(l.filter(a => a.t !== 'mind'), a => a.sec) / 60)), km: big('km', Math.round(sum(l.filter(a => a.t === 'run'), a => a.km) * 100) / 100), rhr: w.rhr || '' };
+};
 /* hours really given in the week of d: focus and exercise */
-const given = d => { const m = monday(d); return sum([0, 1, 2, 3, 4, 5, 6], i => { const x = S.days[add(m, i)] || {}; return (+x.focus || 0) + (+x.move || 0) }) / 60 };
+const given = d => { const m = monday(d); return sum([0, 1, 2, 3, 4, 5, 6], i => { const x = dayOf(add(m, i)); return (+x.focus || 0) + (+x.move || 0) }) / 60 };
 
 /* fill the free gaps of a day with the best moves */
 function plotDay(d) {
@@ -428,7 +442,7 @@ const quiet = p => p.track === 'job' && p.stage === 'applied' && p.appliedOn ? d
 function facts(a, b) {
   const inn = d => !!d && d >= a && d <= b, days = all('days').filter(d => inn(d.id)), hs = all('habits'), first = all('days').filter(d => Object.values(d.habits || {}).some(Boolean)).map(d => d.id).sort()[0] || today(), from = first > a ? first : a, to = b < today() ? b : today(), span = Math.max(0, diff(from, to) + 1), m = k => sum(all('money').filter(x => x.kind === k && inn(x.date)), x => x.amount);
   return { tasks: all('tasks').filter(t => t.status === 'done' && inn(t.doneAt)).length, focus: sum(days, d => d.focus) / 60, sent: all('pipeline').filter(p => p.track === 'job' && inn(p.appliedOn)).length,
-    ticks: sum(days, d => hs.filter(h => d.habits?.[h.id]).length), aim: Math.round(sum(hs, h => h.perWeek || 7) * span / 7), saved: m('saving'), income: m('income') + m('business'), spent: m('expense'), km: sum(days, d => d.km),
+    ticks: sum(days, d => hs.filter(h => d.habits?.[h.id]).length), aim: Math.round(sum(hs, h => h.perWeek || 7) * span / 7), saved: m('saving'), income: m('income') + m('business'), spent: m('expense'), km: sum(days, d => dayOf(d.id).km),
     records: all('records').flatMap(r => recLog(r).filter(x => x.isBest && !x.first && inn(x.d)).map(x => `${r.title} ${recVal(r, x.v)}`)), talks: sum(all('people'), p => (p.log || []).filter(inn).length) };
 }
 
@@ -564,6 +578,6 @@ function capture(s) {
 const keepDays = (l, T = today()) => { const first = {}; for (const d of [...l].sort()) first[d.slice(0, 7)] ||= d; return l.filter(d => diff(d, T) < 14 || first[d.slice(0, 7)] === d) };
 
 window.Max = { YEAR, FULL, WEEKLY, Y1, Y2, STATS, statName, COLS, STAGES, SIZE, HOURS, MINS, KINDS, NAMES, LS, esc, uid, plural, sum, up, p2, iso, D, today, add, addMonth, diff, monday, fmt, nice, lower, toMin, toHM, isDate, gbp, yearPace, hrs, one, howLong, to5, same, cutText,
-  S, st, ext, ui, hook, all, cfg, push, retry, loadOut, showOut, resend, keepNow, tidy, sound, tx, group, patch, undo, absorb, beats, recLog, recBest, recVal, recParse, xpEvents, tally, pct, open, late, blocked, nexts, downstream, chain, minsOf, hoursOf, timeOn, placeAt, steps, hop, rhythm, nextRepeat, slotsFor, shiftOps, moveTo, statusOps, setStatus, doneMsg, stageOp, sentIn, applyOps, talkOps, doneOps, nameOf, statOf, savedRoles, applyMins, sitting, fill, given,
+  S, st, ext, ui, hook, all, cfg, push, retry, loadOut, showOut, resend, keepNow, tidy, sound, tx, group, patch, undo, absorb, beats, recLog, recBest, recVal, recParse, xpEvents, tally, pct, open, late, blocked, nexts, downstream, chain, minsOf, hoursOf, timeOn, placeAt, steps, hop, rhythm, nextRepeat, slotsFor, shiftOps, moveTo, statusOps, setStatus, doneMsg, stageOp, sentIn, applyOps, talkOps, doneOps, nameOf, statOf, savedRoles, applyMins, sitting, fill, given, dayOf,
   entries, on, reach, reachLate, blocks, load, planEnd, moves, plotDay, inYear, fedBy, owedIn, goalNow, gval, goalPace, habitWeek, habitRun, monthOf, incomeOf, perMonth, quiet, facts, reviewSpan, reviewDue, weak, parseQuick, likely, roleFor, capture, keepDays };
 })();
