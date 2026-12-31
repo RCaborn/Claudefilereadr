@@ -22,6 +22,7 @@ const NAMES = ['tasks', 'projects', 'goals', 'habits', 'days', 'money', 'pipelin
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const cutText = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s;
 const sum = (l, f) => l.reduce((a, x) => a + (+f(x) || 0), 0);
 const up = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 /* the same content, whatever order its fields come back in */
@@ -187,7 +188,7 @@ function absorb(n, s) {
 const beats = (r, a, b) => r.better === 'low' ? a < b : a > b;
 const recLog = r => { let best = null; return [...(r.log || [])].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0).map(x => { const first = best === null, isBest = first || beats(r, x.v, best); if (isBest) best = x.v; return { ...x, isBest, first } }) };
 const recBest = l => l.filter(x => x.isBest).at(-1);
-const recVal = (r, v) => r.unit === 'time' ? `${Math.floor(v / 60)}:${p2(Math.round(v % 60))}` : `${(+v).toLocaleString('en-GB')}${r.unit ? ' ' + (+v === 1 && r.unit === 'reps' ? 'rep' : r.unit) : ''}`;
+const recVal = (r, v) => r.unit === 'time' ? v >= 3600 ? `${Math.floor(v / 3600)}:${p2(Math.floor(v % 3600 / 60))}:${p2(Math.floor(v % 60))}` : `${Math.floor(v / 60)}:${p2(Math.round(v % 60))}` : `${(+v).toLocaleString('en-GB')}${r.unit ? ' ' + (+v === 1 && r.unit === 'reps' ? 'rep' : r.unit) : ''}`;
 const recParse = (r, s) => { s = String(s).trim(); if (r.unit !== 'time') return +s; const p = s.split(':').map(Number); return p.some(isNaN) ? NaN : p.reduce((a, x) => a * 60 + x, 0) * (p.length === 1 ? 60 : 1) };
 
 /* ---------- tasks: order, chains and time ---------- */
@@ -317,7 +318,7 @@ const savedRoles = () => all('pipeline').filter(p => p.track === 'job' && p.stag
 function moves(deep = 3, whole = false) {
   const T = today(), out = [], c = cfg(), kids = waiting(), wd = (D(T).getDay() + 6) % 7, roles = savedRoles(), sent = sentIn(monday(T)), short = sent < c.applyTarget; let lead = 0;
   for (const t of all('tasks')) {
-    if (!open(t) || blocked(t) || t.repeat && (t.start || t.due) > T) continue;      // next Sunday's review is not a move for today
+    if (!open(t) || blocked(t) || t.repeat && (t.start || t.due) > T || !whole && t.time && t.due > T) continue;      // next Sunday's review is not a move for today, and nor is a call that has its time on Friday
     const n = t.due ? diff(T, t.due) : null; if (t.status === 'waiting' && (n === null || n > 0)) continue;
     const un = [...downstream(t.id, undefined, kids)].filter(id => open(S.tasks[id])).length, why = [], by = countedBy(t); let p = 0;
     if (n === null) p = 5; else if (n < 0) { p = 100 + Math.min(30, -n); why.push(`${plural(-n, 'day')} late`) } else { p = Math.max(0, 80 - n * 6); why.push(n > 13 ? `due in ${Math.round(n / 7)} weeks` : `due ${lower(nice(t.due))}`) }
@@ -470,6 +471,8 @@ const monthOf = (k, ym) => sum(all('money').filter(m => m.kind === k && m.date?.
 const incomeOf = ym => monthOf('income', ym) + monthOf('business', ym);
 const perMonth = b => (+b.amount || 0) * (b.every === 'weekly' ? 52 / 12 : b.every === 'yearly' ? 1 / 12 : 1);
 const quiet = p => p.track === 'job' && p.stage === 'applied' && p.appliedOn ? diff(p.movedOn && p.movedOn > p.appliedOn ? p.movedOn : p.appliedOn, today()) : 0;
+/* what was written beside a goal's entries between two days, such as which museums */
+const namesIn = (g, a, b) => how(g) === 'count' ? [...new Set((g.log || []).filter(x => x.t && x.n > 0 && x.d >= a && x.d <= b).map(x => x.t))].slice(-5) : [];
 function facts(a, b) {
   const inn = d => !!d && d >= a && d <= b, days = all('days').filter(d => inn(d.id)), hs = all('habits'), first = all('days').filter(d => Object.values(d.habits || {}).some(Boolean)).map(d => d.id).sort()[0] || today(), from = first > a ? first : a, to = b < today() ? b : today(), span = Array.from({ length: Math.max(0, diff(from, to) + 1) }, (_, i) => add(from, i)), m = k => sum(all('money').filter(x => x.kind === k && inn(x.date)), x => x.amount), l = between(a, b);
   return { tasks: all('tasks').filter(t => t.status === 'done' && inn(t.doneAt)).length, hours: sum(l, e => e.m) / 60, byStat: hoursIn(l, e => e.s), byProject: hoursIn(l.filter(e => e.p), e => e.p), sent: all('pipeline').filter(p => p.track === 'job' && inn(p.appliedOn)).length,
@@ -514,7 +517,9 @@ function parseQuick(s, base) {
   while (take(/(?:^|\s)#([\w-]{2,})/)) { const k = m[1].toLowerCase(), pillar = STATS.find(([x]) => x === k || k.length > 3 && x.startsWith(k)); if (pillar) o.stat = pillar[0]; else o.tags = texts([...(o.tags || []), m[1]]) }
   if (take(/(^|\s)!+(?=\s|$)/)) o.top = true;
   const w = window.Max.when(s); for (const k of ['mins', 'time', 'repeat', 'start', 'due']) if (w[k]) o[k] = w[k]; if (w.due && !w.start) o.start = ''; if ((o.time || o.repeat) && !o.due) o.due = T;
-  o.title = w.title; return o;
+  o.title = w.title;
+  /* "2h Atlas" is work on the project called Atlas */
+  const p = !o.project && (w.mins || w.due) && all('projects').find(p => p.status !== 'done' && p.title.toLowerCase() === o.title.toLowerCase()); if (p) { mine(p); o.title = 'Work on ' + p.title } return o;
 }
 
 /* the pillar a few words most likely belong to, or nothing */
@@ -524,130 +529,10 @@ const HINT = [['health', /\b(gym|run|runs|running|ran|parkrun|swim\w*|yoga|pilat
   ['learning', /\b(spanish|french|german|italian|languages?|duolingo|books?|read|reading|study|studying|courses?|lectures?|papers?|theory|research|museums?|exams?|maths|statistics|revis\w+|learn\w*)\b/], ['fulfilment', /\b(journal\w*|photos?|photography|paint\w*|draw\w*|poem|poetry|stor(?:y|ies)|novel|cook|bake|baking|pasta|lamb|garden\w*|herbs?|sudoku|guitar|piano|music|phone-free|meditat\w+|creative|move out|flat|volunteer\w*)\b/]];
 const guess = s => HINT.find(([, r]) => r.test(s.toLowerCase()))?.[0] || '';
 
-/* ---------- one line that files itself ----------
-   "ran 5k 24:30, slept 7.5, spent 12 on lunch, applied to Barclays, talked to Sam, finished the CV".
-   Only things that have already happened are read this way. Everything else is a task. */
-const wordsOf = s => s.toLowerCase().replace(/(\w)&(\w)/g, '$1$2').replace(/['’]s\b/g, '').replace(/[^\w.+-]+/g, ' ').split(' ').map(w => w.replace(/^\W+|\W+$/g, '')).filter(w => w.length > 1 && !/^(the|an|my|to|of|for|with|on|in|at|and|some|it|this|that)$/.test(w));
-/* the best match for a few typed words, or nothing */
-function likely(q, l, name) {
-  const a = wordsOf(q); let best = null, top = .59; if (!a.length) return null;
-  for (const o of l) { const b = wordsOf(name(o)), hit = a.filter(w => b.some(x => x === w || w.length > 2 && x.startsWith(w) || x.length > 3 && w.startsWith(x))).length, n = hit / a.length + hit / (b.length || 1) / 10; if (n > top) { top = n; best = o } }
-  return best;
-}
-/* what a stretch of time was spent on: a project, habit, task or goal, whichever name fits the words best */
-function thing(q) {
-  let best = null, top = .59; const a = wordsOf(q); if (!a.length) return null;
-  for (const [c, l] of [['projects', all('projects')], ['habits', all('habits').filter(h => live(h))], ['tasks', all('tasks').filter(open)], ['goals', all('goals').filter(g => !g.doneAt)]]) for (const o of l) {
-    const b = wordsOf(o.title), hit = a.filter(w => b.some(x => x === w || w.length > 2 && x.startsWith(w) || x.length > 3 && w.startsWith(x))).length, n = hit / a.length + hit / (b.length || 1) / 10; if (n > top + .001) { top = n; best = { c, i: o.id, o } } }
-  return best;
-}
-/* "sold 3 things on Vinted", "swam twice", "went to the British Museum": the goal those words move on, and by how many */
-const NUMS = { a: 1, an: 1, one: 1, another: 1, once: 1, two: 2, twice: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }, NUM = '\\d+|an?|one|another|two|three|four|five|six|seven|eight|nine|ten';
-const PAST = { swam: 'swim', camped: 'camp', cooked: 'cook', hosted: 'host', climbed: 'climb', published: 'publish', journalled: 'journal', journaled: 'journal', sold: 'sell', read: 'read', tried: 'try', visited: 'visit', wrote: 'write', made: 'make', took: 'take', went: 'go', travelled: 'travel', flew: 'go', did: 'do', had: 'have', got: 'get', finished: '', completed: '', saw: '', organised: 'organise', grew: 'grow', learned: 'learn', learnt: 'learn', launched: 'launch', built: 'build', moved: 'move' }, SOFT = /^(read|take|make|try|visit|sell|write|go|do|have|get|build|learn|move|travel)$/;
-const LANDS = /\b(albania|argentina|australia|austria|belgium|bosnia|brazil|bulgaria|cambodia|canada|chile|china|colombia|croatia|cyprus|czechia|czech republic|denmark|egypt|estonia|finland|france|georgia|germany|greece|hungary|iceland|india|indonesia|ireland|israel|italy|japan|jordan|kenya|latvia|lithuania|luxembourg|malaysia|malta|mexico|montenegro|morocco|nepal|netherlands|holland|new zealand|north macedonia|norway|peru|philippines|poland|portugal|romania|serbia|singapore|slovakia|slovenia|south africa|south korea|spain|sri lanka|sweden|switzerland|taiwan|tanzania|thailand|tunisia|turkey|ukraine|usa|america|uruguay|vietnam)\b/i;
-const near = (w, b) => b.some(x => x === w || w.length > 2 && x.startsWith(w) || x.length > 3 && w.startsWith(x)), stem = w => w.replace(/ies$/, 'y').replace(/([^s])s$/, '$1'), plain = l => l.filter(w => !/^(\d[\d.,]*|times?|more|again|new|£.*)$/.test(w));
-function tally(x) {
-  let n = 0, s = x.toLowerCase().trim(); const plus = /^\+\s?\d/.test(s); s = s.replace(/^\+\s?/, '').replace(/^i(?:'ve|’ve)?\s+/, '').replace(/\s*\b(once|twice)$/, (_, w) => { n = NUMS[w]; return '' }).replace(new RegExp(`\\s*\\b(${NUM})\\s+times?$`), (_, w) => { n = +w || NUMS[w]; return '' });
-  let verb = '', did = '', q = s; if (!plus && !/^another\s/.test(s)) { const m = s.match(/^([a-z]+)\b\s*(.*)$/); if (!m || PAST[m[1]] === undefined) return null; did = m[1]; verb = PAST[did]; q = m[2].replace(/^(?:to|on|for a|for my)\s+/, '') }
-  const reps = n; if (verb === 'swim') q = q.replace(/^\d+(?:\.\d+)?\s*(?:kms?|k|m|miles?|metres?|mins?)\b\s*/, ''); const k = !n && q.match(new RegExp(`^(${NUM})\\s+(?:more\\s+)?(.*)$`)); if (k) { n = +k[1] || NUMS[k[1]]; q = k[2] } const said = n; n ||= 1;
-  if (verb === 'swim') q = q.replace(/\b(lake|sea|river|loch|lido|ocean|reservoir)\b/g, 'wild'); const a = plain(wordsOf(q)), l = all('goals').filter(g => !g.doneAt), c = l.filter(g => how(g) === 'count'), title = g => plain(wordsOf(g.title)), at = (g, tick) => ({ g, n, tick });
-  if (/^(go|visit|travel)$/.test(verb) && LANDS.test(q)) { const g = c.find(g => /^countr/i.test(g.unit || '')); if (g) return at(g) }
-  /* "cooked dinner for Sam" is cooking for someone, whatever was on the plate */
-  const own = verb && /\bfor\b/.test(' ' + q) ? c.filter(g => title(g)[0] === verb && / for /i.test(g.title)) : []; if (own.length === 1) return at(own[0]);
-  const ANY = /^(days?|weeks?|months?|times?|sessions?|things?|items?|people|trips?)$/i, of = g => stem((g.unit || '').toLowerCase().split(' ').pop()), named = g => g.unit && a.some(w => stem(w) === of(g)), many = g => a.some(w => stem(w) === of(g) && w !== stem(w)), unit = c.filter(g => named(g) && !ANY.test(g.unit) && (said || !many(g))); if (unit.length === 1) return at(unit[0]);
-  let best = null, top = .59; const w = [...(verb ? [verb] : []), ...a]; if (!w.length || w.length === 1 && (!verb || SOFT.test(verb))) return null;
-  for (const g of unit.length ? unit : c) { if (said > 1 ? !(named(g) || a.some(w => ANY.test(w)) || !a.length || did === g.unit || reps && verb === of(g)) : !said && many(g)) continue; const b = title(g), on = w.filter(x => near(x, b)), hit = on.some(x => !SOFT.test(x) && !ANY.test(x)) ? on.length : 0, v = hit / w.length + hit / (b.length || 1) / 10; if (v > top) { top = v; best = g } } if (best) return at(best);
-  /* a one-off is only ticked off when every word fits it */
-  if (said > 1 || w.length < 2) return null; const one1 = l.filter(g => how(g) === 'tick').find(g => { const b = title(g), hit = b.filter(x => near(x, w) || w.some(y => near(y, [x]))).length; return w.every(x => near(x, b)) && hit / b.length >= .6 }); return one1 ? at(one1, 1) : null;
-}
-/* a saved role is only matched by its employer's name, never by words like "graduate analyst" */
-function roleFor(q, l = all('pipeline').filter(p => p.track === 'job' && p.stage === 'saved')) {
-  const a = wordsOf(q), plain = /^(global|royal|group|united|national|first|third|british|london|bank|capital|financial)$/;
-  const mine = l.filter(p => { const o = wordsOf(p.org || ''), hit = o.filter(w => a.includes(w)).length; return hit && (hit >= Math.min(2, o.length) || a.length === 1 || o[0].length > 4 && !plain.test(o[0]) && a.includes(o[0])) });
-  return mine.length > 1 ? likely(q, mine, p => `${p.org} ${p.title}`) || mine[0] : mine[0] || null;
-}
-const AMT = '(\\d[\\d,]*(?:\\.\\d{1,2})?)', UNIT = '(h|hrs?|hours?|m|mins?|minutes?)\\b';
-/* what one phrase records: words for the preview, and a function that writes it. null if it is not something done */
-function readDone(x, day0, day0Set) {
-  const T = today(); let d = day0, m; x = x.trim().replace(/[.!]+$/, ''); if (!x || /\?$/.test(x) || /^read\b.*\b(?:tonight|later|this (?:morning|afternoon|evening))\b/i.test(x)) return null; const lead = y => y.replace(/^(?:(?:um+|uh+|erm*|so|ok(?:ay)?|and|then|also|well)[\s,]+)*(?:i(?:['’]ve| have)?(?:\s+(?:just|also|then|finally))?\s+|just\s+)?/i, '');
-  x = x.replace(/\s*\b(?:last night|tonight|this (?:morning|afternoon|evening))\b\s*/i, ' ').replace(/\s*\btoday\b\s*/i, ' ').replace(/\s*\byesterday\b\s*/i, () => { d = add(T, -1); return ' ' }).replace(/\s+(?:on|last)\s+(mon|tue|wed|thu|fri|sat|sun)(?:day|s|sday|nesday|rs|rsday|urday)?$/i, (_, w) => { d = add(T, -(((D(T).getDay() - 'sun mon tue wed thu fri sat'.split(' ').indexOf(w.toLowerCase()) + 7) % 7) || 7)); return '' }).trim(); x = lead(x);
-  const num = v => +v.replace(/,/g, ''), mins = (n, u) => Math.round(+n * (/^h/i.test(u) ? 60 : 1)), tail = d === T ? '' : ` ${lower(nice(d))}`, is = re => m = x.match(re), say = (t, run) => ({ t: t + tail, run });
-  const tick = (dd, h) => { dd.habits = { ...(dd.habits || {}), [h.id]: true } }, habit = re => all('habits').find(h => re.test(h.title)), plus = (o, k, n) => { o[k] = Math.round(((+o[k] || 0) + n) * 100) / 100 };
-  const cash = (kind, n, label, t) => { if (!(n > 0)) return null; const e = { kind, amount: n, label: up(label) || KINDS[kind], cat: '', date: d }, pot = potName(e); return say(pot ? `${gbp(n)} into ${pot}` : t, w => { w.add('money', e); if (pot) for (const [, id, g] of potOps(null, e)) { const was = w.get('goals', id), p = g.parts.find(p => potIs(p, e)), q = was.parts.find(x => x.id === p.id); w.put('goals', id, goalPart({ ...was, id }, p.id, to2(q.now + n), d)) } }) };
-  if (is(/^slept\s+(?:for\s+)?(?:about\s+)?(\d{2,4})m$/i)) { m = [0, m[1] / 60] } if (m?.[1] && /^slept/i.test(x) || is(/^slept\s+(?:for\s+)?(\d{1,2})[:h](\d\d)m?$/i) || is(/^slept\s+(?:for\s+)?(\d{1,2}(?:\.\d+)?)\s*(?:h|hrs?|hours?)?$/i)) { const n = Math.round((+m[1] + (m[2] ? m[2] / 60 : 0)) * 100) / 100; return n > 0 && n <= 24 ? say(`slept ${one(n)} h`, w => { w.day(d).sleep = n }) : null }
-  if (is(/^(?:walked\s+)?([\d,]+(?:\.\d+)?)(k?)\s*steps$/i) || is(/^steps\s+([\d,]+(?:\.\d+)?)(k?)$/i)) { const n = Math.round(num(m[1]) * (m[2] ? 1000 : 1)), h = habit(/\bsteps\b/i), g = h && h.title.match(/([\d,.]+)\s*(k?)/i), aim = g ? num(g[1]) * (g[2] ? 1000 : 1) : 0; return say(`${n.toLocaleString('en-GB')} steps`, w => { const o = w.day(d); o.steps = n; if (h && aim && n >= aim) tick(o, h) }) }
-  if (is(/^energy\s+([1-5])$/i)) { const n = +m[1]; return say(`energy ${n} of 5`, w => { w.day(d).energy = n }) }
-  const DID = 'worked|focused|studied|revised|spent|did|practised|practiced|wrote|coded|built|designed|played|cooked|planned|researched', LEN = `(\\d+(?:\\.\\d+)?)\\s*${UNIT}\\s*(?:(\\d{1,2})\\s*(?:m|mins?)\\b)?`; let z = null;
-  if (is(new RegExp(`^(${DID}|read)\\s+(?:for\\s+)?${LEN}\\s*(?:on|at|of|doing|with|for)?\\s*(.*)$`, 'i'))) z = [m[2], m[3], m[4], m[5] || (/^(read|coded|cooked|wrote)$/i.test(m[1]) ? m[1] : '')]; else if (is(new RegExp(`^(${DID})\\s+(?:on\\s+)?(.+?)\\s+(?:for\\s+)?${LEN}$`, 'i'))) z = [m[3], m[4], m[5], m[2]];
-  if (z) {
-    const n = mins(z[0], z[1]) + (+z[2] || 0), q = z[3]; if (!(n > 0 && n <= 1440)) return null; const t = q && thing(q), h = t?.c === 'habits' ? t.o : null, sg = t ? tagsOf(t) : { s: guess(q || ''), p: '', g: '' }, k = sg.s === 'health' ? 'move' : 'focus', words = t ? t.c === 'habits' ? lowerFirst(t.o.title) : `“${t.o.title}”` : q;
-    return say(`${howLong(n)}${words ? ` on ${words}` : ' of focus'}`, w => { const at = d === T && !day0Set ? new Date().getHours() * 60 + new Date().getMinutes() - n : -1; w.log(d, { c: t?.c || '', i: t?.i || '', m: n, at: at > 0 ? toHM(at) : '', k, ...sg, ...(!t && q && { t: up(q) }) }); if (h) tick(w.day(d), h); if (t?.c === 'tasks') { const o = w.get('tasks', t.i); plus(o, 'spent', n) } });
-  }
-  const by = (r, w) => r.replace(new RegExp(`^(?:${w})\\s+`, 'i'), ''), sure = (sign, r, w) => sign || !r || new RegExp(`^(?:${w})\\s`, 'i').test(r);
-  if (is(new RegExp(`^(spent|paid)\\s+(£?)${AMT}(?![\\d.]*\\d)\\s*(.*)$`, 'i')) && !/^(days?|weeks?|nights?|months?|years?|hours?|mins?|minutes?)\b/i.test(m[4]) && (/^s/i.test(m[1]) || sure(m[2], m[4], 'on|for|at|to'))) { const f = by(m[4], 'on|for|at|to'); return cash('expense', num(m[3]), f, `${gbp(num(m[3]))} spent${f ? ` on ${f}` : ''}`) }
-  if (is(new RegExp(`^(?:saved|put away|put aside)\\s+(£?)${AMT}\\s*(.*)$`, 'i')) && sure(m[1], m[3], 'to|into|in|for|from|towards')) return cash('saving', num(m[2]), by(m[3], 'to|into|in|for|from|towards'), `${gbp(num(m[2]))} put into savings`);
-  const biz = /^(?:sold|earned|made)/i.test(x) || all('projects').some(p => p.stat === 'wealth' && wordsOf(p.title).some(w => w.length > 3 && wordsOf(x).includes(w)));
-  if (is(new RegExp(`^(?:earned|got paid|was paid)\\s+(£?)${AMT}\\s*(.*)$`, 'i')) && (biz || sure(m[1], m[3], 'from|for|by|on')) || is(new RegExp(`^(?:received|made|sold)\\s+(?:.*\\s)?(£)${AMT}\\s*(.*)$`, 'i'))) {
-    const n = num(m[2]), f = by(m[3], 'from|for|by|on|of') || (/^sold/i.test(x) ? x.replace(/^sold\s*/i, '').replace(/\s*£[\d,.]+\s*/, '') : ''); const to = /^sold/i.test(x) && tally(x.replace(/\s*(?:for\s+)?£[\d,.]+\s*/, ' ')), c = cash(biz ? 'business' : 'income', n, f.replace(/\s+for$/, ''), `${gbp(n)} ${biz ? 'of side income' : 'came in'}${f ? ` from ${f.replace(/\s+for$/, '')}` : ''}${to && !to.tick ? `, and one more for “${to.g.title}”` : ''}`); if (c && to && !to.tick) { const run = c.run; c.run = w => { run(w); w.goal(to.g.id, to.n, d) } } return c;
-  }
-  /* "£45 side income", "£45 from tutoring" */
-  if (is(new RegExp(`^\\+?\\s*£\\s?${AMT}\\s+(?:(?:extra|more)\\s+)?(?:(from|for|towards|to|on|of|in)\\s+)?(.+)$`, 'i'))) {
-    const n = num(m[1]), g = likely(m[3], all('goals').filter(g => !g.doneAt && (how(g) === 'money' || ['saved', 'revenue'].includes(g.source))), g => g.title); if (g) return g.source === 'revenue' ? cash('business', n, '', `${gbp(n)} of side income`) : g.source === 'saved' ? cash('saving', n, '', `${gbp(n)} put into savings`) : say(`${gbp(n)} for “${g.title}”`, w => w.goal(g.id, n, d));
-    if (/^from$/i.test(m[2] || '')) return cash('business', n, m[3], `${gbp(n)} of side income from ${m[3]}`);
-  }
-  if (is(/^applied\s+((?:to|for|at)\s+)?(.+)$/i)) {
-    const sure = m[1]; m[1] = m[2];      // "applied maths" is not an application
-    const q = m[1], l = q.split(/\s*(?:,|&|\+|\band\b)\s*/i).filter(Boolean).map(n => roleFor(n)), many = l.length > 1 && l.every(Boolean) && new Set(l).size === l.length ? l : null, p = many ? null : roleFor(q);
-    if (many || p) return say(`applied to ${(many || [p]).map(p => `${p.org}${p.title ? `, ${p.title}` : ''}`).join(' and ')}`, w => w.sent(many || [p], d)); if (!sure) return null;
-    const k = q.match(/^(.+?)\s*(?:,| as | for | - |:)\s*(.+)$/i) || q.match(/^(.+?)\s+((?:graduate|junior|trainee|analyst|associate|assistant|intern|risk|credit|investment|treasury|operations|research|finance|compliance)\b.*)$/i), org = up(k ? k[1] : q), title = k ? up(k[2]) : '';
-    return say(`applied to ${org}${title ? `, ${title}` : ''}, which is new to your list`, w => w.sent([{ id: uid(), track: 'job', org, title, stage: 'saved' }], d));
-  }
-  if (is(/^(?:ran|jogged|went (?:for|on) a run)\b(.*)$/i)) {
-    let r = m[1], km = 0, sec = 0, k; const cut = re => { k = r.match(re); if (k) r = r.replace(k[0], ' '); return k };
-    if (cut(/\b\d{1,3}(?::[0-5]\d){1,2}\b/)) sec = recParse({ unit: 'time' }, k[0]); if (cut(/(\d+(?:\.\d+)?)\s*(?:k|kms?|kilomet(?:re|er)s?)\b/i)) km = +k[1]; else if (cut(/(\d+(?:\.\d+)?)\s*(?:mi|miles?)\b/i)) km = Math.round(k[1] * 16.09) / 10; if (!sec && cut(/(\d{1,3})\s*(?:m|mins?|minutes?)\b/i)) sec = k[1] * 60;
-    r = r.trim(); if (/\d/.test(r) || r.split(/\s+/).length > 6 || /\b(?:out of|into|over|late|by|through|errands?|meetings?|calls?|numbers|reports?|tests?|sessions?|workshops?|events?|ads?|campaigns?|scripts?|models?)\b/i.test(r)) return null;      // "ran out of milk", "ran late by 10 minutes"
-    if (!km && !sec && !/^(?:this (?:morning|afternoon|evening)|outside|home|again|(?:an? )?(?:easy|slow|long|short|quick)(?: run| one)?)?$/i.test(r)) return null; const h = habit(/\b(run|running|jog|cardio)\b/i) || habit(/work ?out|exercise|training/i); if (!km && !sec && !h) return null; const rec = km && sec && all('records').find(r => r.unit === 'time' && Math.abs(parseFloat(r.title.match(/(\d+(?:\.\d+)?)\s*k/i)?.[1]) - km) < .05), was = rec && recBest(recLog(rec));
-    return say(`ran${km ? ` ${km} km` : ''}${sec ? `${km ? ' in' : ' for'} ${recVal({ unit: 'time' }, sec)}` : ''}${was && beats(rec, sec, was.v) ? `, your best ${rec.title}` : ''}`, w => { const o = w.day(d); if (km) plus(o, 'km', km); if (sec) plus(o, 'move', Math.round(sec / 60)); if (h) tick(o, h); if (rec) { const v = w.get('records', rec.id); v.log = [...(v.log || []), { d, v: sec }] } });
-  }
-  if (is(new RegExp(`^(?:worked out|trained|lifted(?: weights)?|did (?:a |my |the )?(?:workout|gym|weights)|(?:went to|hit) the gym)\\s*(?:for\\s+)?(?:(\\d+(?:\\.\\d+)?)\\s*${UNIT})?$`, 'i'))) { const n = m[1] ? mins(m[1], m[2]) : 0, h = habit(/work ?out|gym|weights|strength|train/i); return h || n ? say(`worked out${n ? ` for ${howLong(n)}` : ''}`, w => { const o = w.day(d); if (n) plus(o, 'move', n); if (h) tick(o, h) }) : null }
-  if (is(/^(?:talked|spoke|chatted|caught up|met|called|rang|phoned|messaged|texted|emailed|saw)\s+(?:up\s+)?(?:(?:to|with)\s+)?(.+)$/i)) { const who = q => likely(q, all('people'), p => p.title), l = m[1].split(/\s*(?:,|&|\+|\band\b)\s*/i).filter(Boolean).map(who), hit = l.length > 1 && l.every(Boolean) ? [...new Set(l)] : [who(m[1])].filter(Boolean); if (hit.length) return say(`caught up with ${hit.map(p => p.title).join(' and ')}`, w => hit.forEach(p => w.put('people', p.id, talkOps({ ...w.get('people', p.id), id: p.id }, d)[0][0][2]))) }
-  if (is(/^win:\s*(.+)$/i)) { const t = up(m[1]); return say('a win', w => { const o = w.day(d); o.win = [o.win, t].filter(Boolean).join('\n') }) }
-  if (is(/^note:\s*(.+)$/i)) { const t = up(m[1]); return say('a note', w => w.add('notes', { title: cutText(t, 60), body: t.length > 60 ? t : '', updated: new Date().toISOString() })) }
-  if (is(/^idea:\s*(.+)$/i)) { const t = up(m[1]); return say(`“${cutText(t, 50)}” in Ideas`, w => w.add('tasks', { title: t, status: 'ideas', stat: '', size: 'M', project: '', order: Date.now() })) }
-  for (const r of all('records')) if (r.title && x.toLowerCase().startsWith(r.title.toLowerCase() + ' ')) { const v = recParse(r, x.slice(r.title.length).trim().replace(/^(?:in|at|of)\s+/i, '').replace(/\s*(?:kgs?|kms?|reps?|min)$/i, '')); if (v > 0) { const was = recBest(recLog(r)); return say(`${r.title} ${recVal(r, v)}${was && beats(r, v, was.v) ? ', a new best' : ''}`, w => { const o = w.get('records', r.id); o.log = [...(o.log || []), { d, v }] }) } }
-  for (const r of all('records')) if (r.unit === 'reps' && is(/^(?:did|managed|got)\s+(\d+)\s+(.+)$/i)) { const n = +m[1]; if (likely(m[2], [r], r => r.title)) { const was = recBest(recLog(r)); return say(`${r.title}: ${recVal(r, n)}${was && beats(r, n, was.v) ? ', a new best' : ''}`, w => { const o = w.get('records', r.id); o.log = [...(o.log || []), { d, v: n }] }) } }
-  const sl = slipFor(x); if (sl) return sl.not ? { t: `“${sl.g.title}” counts that by itself, ${plural(freeOf(sl.g).days, 'day')} so far`, run: w => w.get('goals', sl.g.id) } : ({ t: `a slip on “${sl.g.title}”${tail}. The other days still count`, run: w => w.put('goals', sl.g.id, slipOn({ ...w.get('goals', sl.g.id), id: sl.g.id }, d)) });
-  const hitg = tally(x); if (hitg) { const { g, n, tick } = hitg, v = (perOf(g) ? inSpan(g, d) : +g.current || 0) + n; return tick ? say(`the goal “${g.title}” done`, w => w.put('goals', g.id, goalTick({ ...w.get('goals', g.id), id: g.id }, 1, d))) : say(`${n > 1 ? n + ' more' : 'one more'} for “${g.title}”, ${gval(v, '')} of ${gval(+g.target, g.unit)}`, w => w.goal(g.id, n, d)) }
-  if (is(/^(?:done|did|finished|completed|ticked off)[:\s]+(.+)$/i)) {
-    const q = m[1].replace(/^with\s+/i, ''), h = likely(q, all('habits').filter(h => live(h)), h => h.title), t = likely(q, all('tasks').filter(t => t.status !== 'done'), t => t.title), g = !h && !t && likely(q, all('goals').filter(g => !g.doneAt && how(g) === 'tick'), g => g.title); if (g) return say(`the goal “${g.title}” done`, w => w.put('goals', g.id, goalTick({ ...w.get('goals', g.id), id: g.id }, 1, d))); if (h && !t) return say(`${lowerFirst(h.title)} ticked`, w => tick(w.day(d), h));
-    if (!t && /[,;]/.test(q)) return null;      // "done with the forms, post them" is still to do
-    return t ? say(`“${t.title}” done`, w => w.done(t.id, d)) : say(`“${up(q)}” as something you did`, w => w.add('tasks', { title: up(q), status: 'done', doneAt: d, due: d, stat: '', size: 'S', project: '', order: Date.now() }));
-  }
-  return null;
-}
-/* a line that says you did the thing you gave up is a slip. One that says you did not needs nothing, because the days count by themselves */
-const SAME = [[/^(smok|cig|vap|nicotine)/, /\b(cig(?:arette)?s?|fags?|vap(?:e|ed|es|ing)|rollies?|smok(?:e|ed|es|ing))\b/i], [/^(drink|alcohol|sober|booz)/, /\b(dr(?:ank|unk|ink|inking)|beers?|wine|pints?|alcohol|cocktails?)\b/i]];
-function slipFor(x) {
-  const l = all('goals').filter(g => g.source === 'free' && !g.doneAt && g.from && g.from <= today()); if (!l.length) return null; const not = /\b(no|not|never|without|free)\b|n['’]?t\b/i.test(x), told = /^(?:i\s+)?(?:(?:slipped|had|vaped|drank|gave in|caved)\b|smoked(?:\s+(?:an?|one|two|three|some|again|at|with|after|before|in|outside|\d+|cig\w*|weed)\b|$))/i.test(x);
-  const g = l.find(g => { const w = wordsOf(g.title), same = SAME.find(([k]) => w.some(y => k.test(y))); return same ? same[1].test(x) : w.some(y => y.length > 4 && !/^(stop|stopping|quit|give|giving|without|month)$/.test(y) && x.toLowerCase().includes(y.slice(0, 5))) }) || (/^(?:i\s+)?slipped/i.test(x) && l.length === 1 ? l[0] : null);
-  return g && (told || not) ? { g, not } : null;
-}
-const lowerFirst = s => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
-const cutText = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s;
-function capture(s) {
-  s = window.Max.digits(s.trim()); let day0 = today(), set0 = 0; s = s.replace(/^yesterday\b[:,]?\s*/i, () => { day0 = add(day0, -1); set0 = 1; return '' }); const hard = /\s*(?:[;\n]|,(?!\d{3}\b)|\.\s)\s*/, soft = /\s*(?:[;\n]|,(?!\d{3}\b)|\.\s|\band\b|\bthen\b)\s*/i; let l = null;
-  for (const cut of [soft, hard, null]) { const bits = (cut ? s.split(cut) : [s]).filter(x => x.trim()), r = bits.length && bits.length < 13 ? bits.map(x => readDone(x, day0, set0)) : [null]; if (r.every(Boolean)) { l = r; break } }
-  if (!l) return null; const at = {}, extra = [], sent = {};
-  const w = { get: (c, id) => (at[c + '/' + id] ||= [c, id, { ...(S[c][id] || {}) }])[2], put: (c, id, v) => { at[c + '/' + id] = [c, id, v] }, day: d => w.get('days', d), log: (d, e) => { const o = w.day(d); Object.assign(o, logTo(o, e)) }, goal: (id, n, d) => w.put('goals', id, goalAdd({ ...w.get('goals', id), id }, n, d)), add: (c, v) => extra.push([c, uid(), v]), sent: (p, d) => { (sent[d] ||= []).push(...p.filter(p => !sent[d]?.includes(p))) },
-    done: (id, d) => { const [a, ...more] = statusOps({ ...w.get('tasks', id), id }, 'done'); w.put('tasks', id, { ...a[2], doneAt: d }); extra.push(...more) } };
-  for (const x of l) x.run(w); for (const d in sent) for (const o of applyOps(sent[d], d)[0]) at[o[0] + '/' + o[1]] = o;
-  return { say: l.map(x => x.t).join(', '), ops: [...Object.values(at), ...extra] };
-}
-
 /* ---------- which daily copies to keep: two weeks of them, then the first of each month ---------- */
 const keepDays = (l, T = today()) => { const first = {}; for (const d of [...l].sort()) first[d.slice(0, 7)] ||= d; return l.filter(d => diff(d, T) < 14 || first[d.slice(0, 7)] === d) };
 
 window.Max = { YEAR, Y1, Y2, STATS, statName, WAS, HUES, HUE, BLOCKS, BASIC, COLS, STAGES, SIZE, HOURS, MINS, KINDS, NAMES, LS, esc, uid, plural, sum, up, p2, iso, D, today, add, addMonth, diff, monday, fmt, nice, lower, toMin, toHM, isDate, gbp, yearPace, hrs, one, howLong, to5, same, cutText, texts, once, stir,
   S, st, ext, ui, hook, all, cfg, push, retry, loadOut, showOut, resend, keepNow, tidy, sound, tx, group, patch, undo, absorb, beats, recLog, recBest, recVal, recParse, open, late, blocked, nexts, downstream, chain, minsOf, hoursOf, timeOn, placeAt, steps, hop, rhythm, nextRepeat, slotsFor, shiftOps, moveTo, statusOps, setStatus, doneMsg, stageOp, sentIn, applyOps, talkOps, doneOps, nameOf, statOf, savedRoles, applyMins, sitting, fill, given, dayOf,
-  logTo, logOff, logOf, logs, tagsOf, gives, hoursIn, between, entries, on, reach, reachLate, blocks, load, planEnd, moves, inYear, fedBy, how, guess, goalAdd, goalTick, goalPart, potOps, potName, goalCut, freeOf, slipOn, goalSays, perOf, inSpan, movedBy, spanSet, owedIn, goalNow, gval, goalPace, habitWeek, habitRun, live, monthOf, incomeOf, perMonth, quiet, facts, reviewSpan, reviewDue, weak, parseQuick, projectBy, likely, thing, roleFor, capture, keepDays };
+  logTo, logOff, logOf, logs, tagsOf, gives, hoursIn, between, entries, on, reach, reachLate, blocks, load, planEnd, moves, inYear, fedBy, how, guess, goalAdd, goalTick, goalPart, potOps, potName, potIs, goalCut, freeOf, slipOn, goalSays, perOf, inSpan, movedBy, spanSet, owedIn, goalNow, gval, goalPace, habitWeek, habitRun, live, monthOf, incomeOf, perMonth, quiet, facts, namesIn, reviewSpan, reviewDue, weak, parseQuick, projectBy, keepDays };
 })();

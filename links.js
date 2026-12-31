@@ -3,7 +3,7 @@
    Everything that comes back is text from elsewhere: it is checked here and escaped where it is shown. */
 'use strict';
 (() => {
-const M = window.Max, { S, STATS, statName, SIZE, COLS, ext, hook, all, cfg, uid, plural, p2, iso, today, add, addMonth, diff, monday, fmt, isDate, gval, open, late, sum } = M;
+const M = window.Max, { S, STATS, statName, SIZE, COLS, ext, hook, all, cfg, uid, plural, p2, iso, today, add, addMonth, diff, monday, fmt, isDate, gval, open, late, sum, up } = M;
 const GC = 'Google Calendar';
 /* cal: none (not offered here), off, loading, on, error */
 const L = M.L = { cal: 'none', msg: '', list: [], at: 0, claude: null, web: false, mic: null, hearing: false, save: null, app: '' };
@@ -152,8 +152,10 @@ function dictate(el) {                                            // called stra
   if (!L.mic) return; if (L.hearing) return void L.mic.stop().catch(() => { }); into = el;
   L.mic.start().catch(e => { if (['not_granted', 'unavailable'].includes(e?.code)) { L.mic = null; document.querySelectorAll('[data-mic]').forEach(b => b.remove()); refresh() } if (e?.code !== 'stopped') hook.toast(e?.code === 'not_granted' ? 'Speech is switched off for this page.' : 'Speech did not start. Type it instead.') });
 }
+/* each phrase that starts something new goes on a line of its own, in the boxes that take one thing a line */
+const heard = (id, was, t) => !was ? up(t) : id === 'cap' && M.stands(t) || id === 'giT' && !/^(?:by|in|before|for|and|with|at|on|to|from|a|per|every)\b/i.test(t) ? `${was}\n${up(t.replace(/^(?:(?:and|then|also|so|um+|uh+)\s+)+(?=\S)/i, ''))}` : was + (/^[,.;:!?]/.test(t) ? '' : ' ') + t;
 function listen(d) {
-  L.mic = d; d.onFinal(({ text }) => { if (!into?.isConnected) return; into.value += into.value ? text : text.trimStart(); into.dispatchEvent(new Event('input', { bubbles: true })) });
+  L.mic = d; d.onFinal(({ text }) => { if (!into?.isConnected) return; into.value = heard(into.id, into.value.trimEnd(), text.trim()); into.dispatchEvent(new Event('input', { bubbles: true })) });
   d.onState(({ state }) => { L.hearing = state !== 'idle'; document.querySelectorAll('[data-mic]').forEach(b => { b.setAttribute('aria-pressed', L.hearing); const t = b.querySelector('span') || b; t.textContent = L.hearing ? 'Stop' : 'Speak' }) });
 }
 

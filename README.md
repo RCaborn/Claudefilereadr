@@ -47,7 +47,9 @@ Pastel tiles with a light touch of glass, big numerals, one colour to a pillar o
 | --- | --- |
 | `index.html` | the shell |
 | `styles.css` | the look, day and night |
-| `core.js` | data, saving, dates, scheduling, goals, pace, and reading typed lines; no page code |
+| `core.js` | data, saving, dates, scheduling, goals and pace; no page code |
+| `words.js` | reads the days, times, lengths and spoken numbers in a line; no page code |
+| `said.js` | breaks what was typed or spoken into parts, and reads what was done and what it moves on; no page code |
 | `week.js` | pillar hours and scores, blocks of time, arranging a week, the weekly report |
 | `charts.js` | the small charts |
 | `links.js` | Google Calendar, dictation, and what is asked of Claude |
