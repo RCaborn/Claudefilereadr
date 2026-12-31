@@ -107,7 +107,7 @@ function tidy(c, v, id) {
   if (c === 'people') { if (o.every && !(+o.every > 0)) o.every = ''; if ('log' in o) o.log = Array.isArray(o.log) ? o.log.map(mendDate).filter(Boolean) : [] }
   if (c === 'records' && 'log' in o) o.log = Array.isArray(o.log) ? o.log.filter(x => x && mendDate(x.d) && Number.isFinite(+x.v)).map(x => ({ ...x, d: mendDate(x.d), v: +x.v })) : [];
   if (c === 'days' && 'w' in o && !(o.w = watchDay(o.w))) delete o.w; if (c === 'days' && 'habits' in o) o.habits = Array.isArray(o.habits) ? Object.fromEntries(o.habits.filter(x => typeof x === 'string').map(x => [x, true])) : o.habits && typeof o.habits === 'object' ? o.habits : {};
-  if (c === 'settings') { if ('calOff' in o && !Array.isArray(o.calOff)) delete o.calOff; for (const k of ['applyTarget', 'focusTarget', 'weekHours', 'wip']) if (k in o && !(o[k] > 0)) delete o[k]; const a = o.dayStart ?? 9, b = o.dayEnd ?? 18; if (!(a >= 0 && a < b && b <= 24)) { delete o.dayStart; delete o.dayEnd } }
+  if (c === 'settings') { if ('calOff' in o && !Array.isArray(o.calOff)) delete o.calOff; if ('charts' in o) { if (Array.isArray(o.charts)) o.charts = texts(o.charts, 80); else delete o.charts } for (const k of ['applyTarget', 'focusTarget', 'weekHours', 'wip']) if (k in o && !(o[k] > 0)) delete o[k]; const a = o.dayStart ?? 9, b = o.dayEnd ?? 18; if (!(a >= 0 && a < b && b <= 24)) { delete o.dayStart; delete o.dayEnd } }
   return o;
 }
 /* a saved item ready for use, or null: ids are plain words, and a day is known by its date */
@@ -187,7 +187,7 @@ function absorb(n, s) {
 const beats = (r, a, b) => r.better === 'low' ? a < b : a > b;
 const recLog = r => { let best = null; return [...(r.log || [])].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0).map(x => { const first = best === null, isBest = first || beats(r, x.v, best); if (isBest) best = x.v; return { ...x, isBest, first } }) };
 const recBest = l => l.filter(x => x.isBest).at(-1);
-const recVal = (r, v) => r.unit === 'time' ? `${Math.floor(v / 60)}:${p2(Math.round(v % 60))}` : `${(+v).toLocaleString('en-GB')}${r.unit ? ' ' + r.unit : ''}`;
+const recVal = (r, v) => r.unit === 'time' ? `${Math.floor(v / 60)}:${p2(Math.round(v % 60))}` : `${(+v).toLocaleString('en-GB')}${r.unit ? ' ' + (+v === 1 && r.unit === 'reps' ? 'rep' : r.unit) : ''}`;
 const recParse = (r, s) => { s = String(s).trim(); if (r.unit !== 'time') return +s; const p = s.split(':').map(Number); return p.some(isNaN) ? NaN : p.reduce((a, x) => a * 60 + x, 0) * (p.length === 1 ? 60 : 1) };
 
 /* ---------- tasks: order, chains and time ---------- */
@@ -649,5 +649,5 @@ const keepDays = (l, T = today()) => { const first = {}; for (const d of [...l].
 
 window.Max = { YEAR, Y1, Y2, STATS, statName, WAS, HUES, HUE, BLOCKS, BASIC, COLS, STAGES, SIZE, HOURS, MINS, KINDS, NAMES, LS, esc, uid, plural, sum, up, p2, iso, D, today, add, addMonth, diff, monday, fmt, nice, lower, toMin, toHM, isDate, gbp, yearPace, hrs, one, howLong, to5, same, cutText, texts, once, stir,
   S, st, ext, ui, hook, all, cfg, push, retry, loadOut, showOut, resend, keepNow, tidy, sound, tx, group, patch, undo, absorb, beats, recLog, recBest, recVal, recParse, open, late, blocked, nexts, downstream, chain, minsOf, hoursOf, timeOn, placeAt, steps, hop, rhythm, nextRepeat, slotsFor, shiftOps, moveTo, statusOps, setStatus, doneMsg, stageOp, sentIn, applyOps, talkOps, doneOps, nameOf, statOf, savedRoles, applyMins, sitting, fill, given, dayOf,
-  logTo, logOff, logOf, logs, tagsOf, gives, hoursIn, between, entries, on, reach, reachLate, blocks, load, planEnd, moves, inYear, fedBy, how, guess, goalAdd, goalTick, goalPart, potOps, potName, goalCut, freeOf, slipOn, goalSays, perOf, inSpan, spanSet, owedIn, goalNow, gval, goalPace, habitWeek, habitRun, live, monthOf, incomeOf, perMonth, quiet, facts, reviewSpan, reviewDue, weak, parseQuick, projectBy, likely, thing, roleFor, capture, keepDays };
+  logTo, logOff, logOf, logs, tagsOf, gives, hoursIn, between, entries, on, reach, reachLate, blocks, load, planEnd, moves, inYear, fedBy, how, guess, goalAdd, goalTick, goalPart, potOps, potName, goalCut, freeOf, slipOn, goalSays, perOf, inSpan, movedBy, spanSet, owedIn, goalNow, gval, goalPace, habitWeek, habitRun, live, monthOf, incomeOf, perMonth, quiet, facts, reviewSpan, reviewDue, weak, parseQuick, projectBy, likely, thing, roleFor, capture, keepDays };
 })();

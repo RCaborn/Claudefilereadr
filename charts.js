@@ -67,5 +67,5 @@ function heat() {
 /* one row for each name: what was given against what was wanted */
 const rows = l => { const top = Math.max(1, ...l.map(x => Math.max(x.n, x.of || 0))); return `<div class="hbars">${l.map(x => `<div class="${x.cls}"><span>${esc(x.name)}</span><i><u style="width:${n1(x.n / top * 100)}%"></u>${x.of ? `<s style="left:${n1(x.of / top * 100)}%"></s>` : ''}</i><b class="num">${one(x.n)}${x.of ? ` of ${one(x.of)}` : ''} h</b></div>`).join('')}</div>` };
 
-Object.assign(M, { spark, weeks, stack, heat, rows, draw, worthAt, balAt, monthName: month });
+Object.assign(M, { CH, spark, weeks, stack, heat, rows, draw, worthAt, balAt, monthName: month });
 })();
