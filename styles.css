@@ -11,7 +11,8 @@
   --spring:cubic-bezier(.2,.9,.3,1.15);--font:Outfit,"Segoe UI",system-ui,-apple-system,sans-serif;--gap:9px;--side:14px;--tabs:0px;
 }
 @supports (transition-timing-function:linear(0,1)){:root{--spring:linear(0,.009 1.5%,.105 5.5%,.36 12%,.66 20%,.87 28%,.98 36%,1.03 45%,1.036 51%,1.024 60%,1.006 74%,1)}}
-:root[data-mode=day]{color-scheme:light}:root[data-mode=night]{color-scheme:dark}
+/* Claude writes its own light or dark onto the page, so a look chosen here has to be the stronger one */
+:root[data-mode=day]{color-scheme:light!important}:root[data-mode=night]{color-scheme:dark!important}
 .s-career,.h-butter{--t:light-dark(#f7da86,#574817);--c:light-dark(#e0af43,#b89c2a);--l:#f5d77f}
 .s-health,.h-sage{--t:light-dark(#c9dfc0,#32482d);--c:light-dark(#5f924d,#45864e);--l:#c6dcbd}
 .s-wealth,.h-clay{--t:light-dark(#e8cba6,#543b20);--c:light-dark(#804307,#874e03);--l:#e8cba6}

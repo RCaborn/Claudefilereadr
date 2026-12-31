@@ -25,9 +25,9 @@ function icon(size, tile) {
 const first = () => M.moves()[0], closed = d => { const x = S.days[d]; return !!(x?.win || x?.energy) };
 /* what is due to be said now: [key, words, toast it if the window is in front]. A nudge missed by a long way is let go */
 function due(d = today(), at = new Date().getHours() * 60 + new Date().getMinutes()) {
-  const l = [], within = (t, n) => at >= t && at < t + n, m = first();
-  if (within(toMin(pref.am), 90)) l.push(['am', m ? `First up: ${M.cutText(m.title, 90)}. ${plural(all('tasks').filter(t => open(t) && t.due && t.due <= d).length, 'task')} due by tonight.` : 'Nothing is due. A good day to plan ahead.', 0]);
-  if (!closed(d) && all('habits').length && within(toMin(pref.pm), 90)) l.push(['pm', 'Close the day. Tick your habits, write one line, pick tomorrow’s first move.', 0]);
+  const l = [], within = (t, n) => at >= t && at < t + n, m = first(), n = all('tasks').filter(t => open(t) && t.due && t.due <= d).length;
+  if (within(toMin(pref.am), 90)) l.push(['am', m ? `First up: ${M.cutText(m.title, 90)}.${n ? ` ${plural(n, 'task')} due by tonight.` : ''}` : 'Nothing is due. A good day to plan ahead.', 0]);
+  if (!closed(d) && within(toMin(pref.pm), 90)) l.push(['pm', `Close the day. ${all('habits').some(h => M.live(h, d)) ? 'Tick your habits, write one line and pick' : 'Write one line and pick'} tomorrow’s first move.`, 0]);
   /* every block on the plan, ten minutes before. Google Calendar sends its own reminders for the events it owns */
   for (const x of M.W.items(d)) if (!x.cal && !x.done && within(x.s - 10, 15)) l.push([`${x.key}:${x.s}`, `${at < x.s ? 'At ' + M.toHM(x.s) : 'Now'}: ${M.cutText(x.title, 120)}`, 1]);
   return l;
@@ -74,7 +74,7 @@ function fresh() { const b = document.querySelector('#deskbox'); if (!b) return;
 const card = () => {
   const c = (h, t, a) => M.notice('s-fulfilment', 'today', h, t, a);
   if (!api) return L.app === 'available' && !pref.off.install ? c('Put Max27 on this computer.', 'It gets its own window and icon, and can nudge you.', btn('install', 'Install', 'go') + btn('deskoff:install', 'Not now', 'quiet')) : '';
-  if (lapsed().length) return c('Max27 was updated.', `${lapsed().map(k => NAME[k]).join(', ')} ${lapsed().length > 1 ? 'need' : 'needs'} your OK again.`, btn('deskagain', 'Allow', 'go') + btn('deskoff:lapsed', 'Turn off', 'quiet'));
+  if (lapsed().length) return c('Max27 was updated.', `${lapsed().map(k => NAME[k]).join(', ')} ${lapsed().length > 1 || lapsed()[0] === 'nudge' ? 'need' : 'needs'} your OK again.`, btn('deskagain', 'Allow', 'go') + btn('deskoff:lapsed', 'Turn off', 'quiet'));
   return !pref.off.card && Object.values(NEED).some(n => state[n] === 'prompt') ? c('Let Max27 come to you.', 'Nudges, Alt+Shift+M to add from any app, and a menu by the clock. Claude asks about each one.', btn('deskall', 'Turn on', 'go') + btn('deskoff:card', 'Not now', 'quiet')) : '';
 };
 function change(k, x) {

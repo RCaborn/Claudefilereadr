@@ -513,17 +513,8 @@ function parseQuick(s, base) {
   if (take(/(?:^|\s)@([\w-]{2,})/)) { const p = projectBy(m[1]); p ? mine(p) : s += ' @' + m[1] } else if (m = s.match(/^\s*([\w][\w ]{1,28}?)\s*:\s+(?=\S)/)) { const k = m[1].toLowerCase(), p = all('projects').find(p => p.title.toLowerCase() === k); if (p) { mine(p); s = s.slice(m[0].length) } }
   while (take(/(?:^|\s)#([\w-]{2,})/)) { const k = m[1].toLowerCase(), pillar = STATS.find(([x]) => x === k || k.length > 3 && x.startsWith(k)); if (pillar) o.stat = pillar[0]; else o.tags = texts([...(o.tags || []), m[1]]) }
   if (take(/(^|\s)!+(?=\s|$)/)) o.top = true;
-  if (take(/\b(?:every day|daily)\b/i)) o.repeat = 'daily'; else if (take(/\b(?:every week|weekly)\b/i)) o.repeat = 'weekly'; else if (take(/\b(?:every month|monthly)\b/i)) o.repeat = 'monthly';
-  else if (m = s.match(/\bevery (?=(mon|tue|wed|thu|fri|sat|sun))/i)) { o.repeat = 'weekly'; s = s.replace(m[0], ' ') }
-  if (take(/\b(\d+(?:\.\d+)?)\s?(?:h|hr|hrs|hours?)\b/i)) o.mins = Math.round(m[1] * 60); else if (take(/\b(\d{1,3})\s?(?:m|min|mins|minutes)\b/i)) o.mins = +m[1];
-  if (take(/\b([01]?\d|2[0-3]):([0-5]\d)\b/)) o.time = p2(m[1]) + ':' + m[2]; else if (take(/\b(1[0-2]|[1-9])\s?(am|pm)\b/i)) o.time = p2(+m[1] % 12 + (m[2].toLowerCase() === 'pm' ? 12 : 0)) + ':00';
-  const mon = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' '), dm = (d, k) => { const y = new Date().getFullYear(); let r = `${y}-${p2(k)}-${p2(d)}`; if (r < T) r = `${y + 1}${r.slice(4)}`; return isDate(r) ? r : '' };
-  if (take(/\b(today|tonight)\b/i)) o.due = T; else if (take(/\b(tomorrow|tmr)\b/i)) o.due = add(T, 1);
-  else if (take(/\b(\d{1,2})(?:st|nd|rd|th)?\s(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i)) o.due = dm(m[1], mon.indexOf(m[2].slice(0, 3).toLowerCase()) + 1);
-  else if (take(/\b(\d{1,2})\/(\d{1,2})\b/) && +m[2] >= 1 && +m[2] <= 12) o.due = dm(m[1], m[2]);
-  else if (take(/\b(?:next |on )?(mon|tue|wed|thu|fri|sat|sun)(?:day|s|sday|nesday|rs|rsday|urday)?\b/i)) { const w = 'sun mon tue wed thu fri sat'.split(' ').indexOf(m[1].toLowerCase()); o.due = add(T, ((w - D(T).getDay() + 7) % 7) || 7) }
-  if ((o.time || o.repeat) && !o.due) o.due = T;
-  o.title = s.replace(/\s+/g, ' ').trim(); return o;
+  const w = window.Max.when(s); for (const k of ['mins', 'time', 'repeat', 'start', 'due']) if (w[k]) o[k] = w[k]; if (w.due && !w.start) o.start = ''; if ((o.time || o.repeat) && !o.due) o.due = T;
+  o.title = w.title; return o;
 }
 
 /* the pillar a few words most likely belong to, or nothing */
@@ -558,14 +549,14 @@ const near = (w, b) => b.some(x => x === w || w.length > 2 && x.startsWith(w) ||
 function tally(x) {
   let n = 0, s = x.toLowerCase().trim(); const plus = /^\+\s?\d/.test(s); s = s.replace(/^\+\s?/, '').replace(/^i(?:'ve|’ve)?\s+/, '').replace(/\s*\b(once|twice)$/, (_, w) => { n = NUMS[w]; return '' }).replace(new RegExp(`\\s*\\b(${NUM})\\s+times?$`), (_, w) => { n = +w || NUMS[w]; return '' });
   let verb = '', did = '', q = s; if (!plus && !/^another\s/.test(s)) { const m = s.match(/^([a-z]+)\b\s*(.*)$/); if (!m || PAST[m[1]] === undefined) return null; did = m[1]; verb = PAST[did]; q = m[2].replace(/^(?:to|on|for a|for my)\s+/, '') }
-  const k = !n && q.match(new RegExp(`^(${NUM})\\s+(?:more\\s+)?(.*)$`)); if (k) { n = +k[1] || NUMS[k[1]]; q = k[2] } const said = n; n ||= 1;
+  const reps = n; if (verb === 'swim') q = q.replace(/^\d+(?:\.\d+)?\s*(?:kms?|k|m|miles?|metres?|mins?)\b\s*/, ''); const k = !n && q.match(new RegExp(`^(${NUM})\\s+(?:more\\s+)?(.*)$`)); if (k) { n = +k[1] || NUMS[k[1]]; q = k[2] } const said = n; n ||= 1;
   if (verb === 'swim') q = q.replace(/\b(lake|sea|river|loch|lido|ocean|reservoir)\b/g, 'wild'); const a = plain(wordsOf(q)), l = all('goals').filter(g => !g.doneAt), c = l.filter(g => how(g) === 'count'), title = g => plain(wordsOf(g.title)), at = (g, tick) => ({ g, n, tick });
   if (/^(go|visit|travel)$/.test(verb) && LANDS.test(q)) { const g = c.find(g => /^countr/i.test(g.unit || '')); if (g) return at(g) }
   /* "cooked dinner for Sam" is cooking for someone, whatever was on the plate */
   const own = verb && /\bfor\b/.test(' ' + q) ? c.filter(g => title(g)[0] === verb && / for /i.test(g.title)) : []; if (own.length === 1) return at(own[0]);
   const ANY = /^(days?|weeks?|months?|times?|sessions?|things?|items?|people|trips?)$/i, of = g => stem((g.unit || '').toLowerCase().split(' ').pop()), named = g => g.unit && a.some(w => stem(w) === of(g)), many = g => a.some(w => stem(w) === of(g) && w !== stem(w)), unit = c.filter(g => named(g) && !ANY.test(g.unit) && (said || !many(g))); if (unit.length === 1) return at(unit[0]);
   let best = null, top = .59; const w = [...(verb ? [verb] : []), ...a]; if (!w.length || w.length === 1 && (!verb || SOFT.test(verb))) return null;
-  for (const g of unit.length ? unit : c) { if (said > 1 ? !(named(g) || a.some(w => ANY.test(w)) || !a.length || did === g.unit) : !said && many(g)) continue; const b = title(g), on = w.filter(x => near(x, b)), hit = on.some(x => !SOFT.test(x) && !ANY.test(x)) ? on.length : 0, v = hit / w.length + hit / (b.length || 1) / 10; if (v > top) { top = v; best = g } } if (best) return at(best);
+  for (const g of unit.length ? unit : c) { if (said > 1 ? !(named(g) || a.some(w => ANY.test(w)) || !a.length || did === g.unit || reps && verb === of(g)) : !said && many(g)) continue; const b = title(g), on = w.filter(x => near(x, b)), hit = on.some(x => !SOFT.test(x) && !ANY.test(x)) ? on.length : 0, v = hit / w.length + hit / (b.length || 1) / 10; if (v > top) { top = v; best = g } } if (best) return at(best);
   /* a one-off is only ticked off when every word fits it */
   if (said > 1 || w.length < 2) return null; const one1 = l.filter(g => how(g) === 'tick').find(g => { const b = title(g), hit = b.filter(x => near(x, w) || w.some(y => near(y, [x]))).length; return w.every(x => near(x, b)) && hit / b.length >= .6 }); return one1 ? at(one1, 1) : null;
 }
@@ -578,12 +569,12 @@ function roleFor(q, l = all('pipeline').filter(p => p.track === 'job' && p.stage
 const AMT = '(\\d[\\d,]*(?:\\.\\d{1,2})?)', UNIT = '(h|hrs?|hours?|m|mins?|minutes?)\\b';
 /* what one phrase records: words for the preview, and a function that writes it. null if it is not something done */
 function readDone(x, day0, day0Set) {
-  const T = today(); let d = day0, m; x = x.trim().replace(/[.!]+$/, ''); if (!x || /\?$/.test(x)) return null;
-  x = x.replace(/\s*\blast night\b\s*/i, ' ').replace(/\s*\btoday\b\s*/i, ' ').replace(/\s*\byesterday\b\s*/i, () => { d = add(T, -1); return ' ' }).replace(/\s+(?:on|last)\s+(mon|tue|wed|thu|fri|sat|sun)(?:day|s|sday|nesday|rs|rsday|urday)?$/i, (_, w) => { d = add(T, -(((D(T).getDay() - 'sun mon tue wed thu fri sat'.split(' ').indexOf(w.toLowerCase()) + 7) % 7) || 7)); return '' }).trim();
+  const T = today(); let d = day0, m; x = x.trim().replace(/[.!]+$/, ''); if (!x || /\?$/.test(x) || /^read\b.*\b(?:tonight|later|this (?:morning|afternoon|evening))\b/i.test(x)) return null; const lead = y => y.replace(/^(?:(?:um+|uh+|erm*|so|ok(?:ay)?|and|then|also|well)[\s,]+)*(?:i(?:['’]ve| have)?(?:\s+(?:just|also|then|finally))?\s+|just\s+)?/i, '');
+  x = x.replace(/\s*\b(?:last night|tonight|this (?:morning|afternoon|evening))\b\s*/i, ' ').replace(/\s*\btoday\b\s*/i, ' ').replace(/\s*\byesterday\b\s*/i, () => { d = add(T, -1); return ' ' }).replace(/\s+(?:on|last)\s+(mon|tue|wed|thu|fri|sat|sun)(?:day|s|sday|nesday|rs|rsday|urday)?$/i, (_, w) => { d = add(T, -(((D(T).getDay() - 'sun mon tue wed thu fri sat'.split(' ').indexOf(w.toLowerCase()) + 7) % 7) || 7)); return '' }).trim(); x = lead(x);
   const num = v => +v.replace(/,/g, ''), mins = (n, u) => Math.round(+n * (/^h/i.test(u) ? 60 : 1)), tail = d === T ? '' : ` ${lower(nice(d))}`, is = re => m = x.match(re), say = (t, run) => ({ t: t + tail, run });
   const tick = (dd, h) => { dd.habits = { ...(dd.habits || {}), [h.id]: true } }, habit = re => all('habits').find(h => re.test(h.title)), plus = (o, k, n) => { o[k] = Math.round(((+o[k] || 0) + n) * 100) / 100 };
   const cash = (kind, n, label, t) => { if (!(n > 0)) return null; const e = { kind, amount: n, label: up(label) || KINDS[kind], cat: '', date: d }, pot = potName(e); return say(pot ? `${gbp(n)} into ${pot}` : t, w => { w.add('money', e); if (pot) for (const [, id, g] of potOps(null, e)) { const was = w.get('goals', id), p = g.parts.find(p => potIs(p, e)), q = was.parts.find(x => x.id === p.id); w.put('goals', id, goalPart({ ...was, id }, p.id, to2(q.now + n), d)) } }) };
-  if (is(/^slept\s+(\d{1,2})[:h](\d\d)m?$/i) || is(/^slept\s+(\d{1,2}(?:\.\d+)?)\s*(?:h|hrs?|hours?)?$/i)) { const n = Math.round((+m[1] + (m[2] ? m[2] / 60 : 0)) * 100) / 100; return n > 0 && n <= 24 ? say(`slept ${one(n)} h`, w => { w.day(d).sleep = n }) : null }
+  if (is(/^slept\s+(?:for\s+)?(?:about\s+)?(\d{2,4})m$/i)) { m = [0, m[1] / 60] } if (m?.[1] && /^slept/i.test(x) || is(/^slept\s+(?:for\s+)?(\d{1,2})[:h](\d\d)m?$/i) || is(/^slept\s+(?:for\s+)?(\d{1,2}(?:\.\d+)?)\s*(?:h|hrs?|hours?)?$/i)) { const n = Math.round((+m[1] + (m[2] ? m[2] / 60 : 0)) * 100) / 100; return n > 0 && n <= 24 ? say(`slept ${one(n)} h`, w => { w.day(d).sleep = n }) : null }
   if (is(/^(?:walked\s+)?([\d,]+(?:\.\d+)?)(k?)\s*steps$/i) || is(/^steps\s+([\d,]+(?:\.\d+)?)(k?)$/i)) { const n = Math.round(num(m[1]) * (m[2] ? 1000 : 1)), h = habit(/\bsteps\b/i), g = h && h.title.match(/([\d,.]+)\s*(k?)/i), aim = g ? num(g[1]) * (g[2] ? 1000 : 1) : 0; return say(`${n.toLocaleString('en-GB')} steps`, w => { const o = w.day(d); o.steps = n; if (h && aim && n >= aim) tick(o, h) }) }
   if (is(/^energy\s+([1-5])$/i)) { const n = +m[1]; return say(`energy ${n} of 5`, w => { w.day(d).energy = n }) }
   const DID = 'worked|focused|studied|revised|spent|did|practised|practiced|wrote|coded|built|designed|played|cooked|planned|researched', LEN = `(\\d+(?:\\.\\d+)?)\\s*${UNIT}\\s*(?:(\\d{1,2})\\s*(?:m|mins?)\\b)?`; let z = null;
@@ -615,7 +606,7 @@ function readDone(x, day0, day0Set) {
     let r = m[1], km = 0, sec = 0, k; const cut = re => { k = r.match(re); if (k) r = r.replace(k[0], ' '); return k };
     if (cut(/\b\d{1,3}(?::[0-5]\d){1,2}\b/)) sec = recParse({ unit: 'time' }, k[0]); if (cut(/(\d+(?:\.\d+)?)\s*(?:k|kms?|kilomet(?:re|er)s?)\b/i)) km = +k[1]; else if (cut(/(\d+(?:\.\d+)?)\s*(?:mi|miles?)\b/i)) km = Math.round(k[1] * 16.09) / 10; if (!sec && cut(/(\d{1,3})\s*(?:m|mins?|minutes?)\b/i)) sec = k[1] * 60;
     r = r.trim(); if (/\d/.test(r) || r.split(/\s+/).length > 6 || /\b(?:out of|into|over|late|by|through|errands?|meetings?|calls?|numbers|reports?|tests?|sessions?|workshops?|events?|ads?|campaigns?|scripts?|models?)\b/i.test(r)) return null;      // "ran out of milk", "ran late by 10 minutes"
-    if (!km && !sec && !/^(?:this (?:morning|afternoon|evening)|outside|home|again|(?:an? )?(?:easy|slow|long|short|quick)(?: run| one)?)?$/i.test(r)) return null; const h = habit(/\b(run|running|jog|cardio)\b/i), rec = km && sec && all('records').find(r => r.unit === 'time' && Math.abs(parseFloat(r.title.match(/(\d+(?:\.\d+)?)\s*k/i)?.[1]) - km) < .05), was = rec && recBest(recLog(rec));
+    if (!km && !sec && !/^(?:this (?:morning|afternoon|evening)|outside|home|again|(?:an? )?(?:easy|slow|long|short|quick)(?: run| one)?)?$/i.test(r)) return null; const h = habit(/\b(run|running|jog|cardio)\b/i) || habit(/work ?out|exercise|training/i); if (!km && !sec && !h) return null; const rec = km && sec && all('records').find(r => r.unit === 'time' && Math.abs(parseFloat(r.title.match(/(\d+(?:\.\d+)?)\s*k/i)?.[1]) - km) < .05), was = rec && recBest(recLog(rec));
     return say(`ran${km ? ` ${km} km` : ''}${sec ? `${km ? ' in' : ' for'} ${recVal({ unit: 'time' }, sec)}` : ''}${was && beats(rec, sec, was.v) ? `, your best ${rec.title}` : ''}`, w => { const o = w.day(d); if (km) plus(o, 'km', km); if (sec) plus(o, 'move', Math.round(sec / 60)); if (h) tick(o, h); if (rec) { const v = w.get('records', rec.id); v.log = [...(v.log || []), { d, v: sec }] } });
   }
   if (is(new RegExp(`^(?:worked out|trained|lifted(?: weights)?|did (?:a |my |the )?(?:workout|gym|weights)|(?:went to|hit) the gym)\\s*(?:for\\s+)?(?:(\\d+(?:\\.\\d+)?)\\s*${UNIT})?$`, 'i'))) { const n = m[1] ? mins(m[1], m[2]) : 0, h = habit(/work ?out|gym|weights|strength|train/i); return h || n ? say(`worked out${n ? ` for ${howLong(n)}` : ''}`, w => { const o = w.day(d); if (n) plus(o, 'move', n); if (h) tick(o, h) }) : null }
@@ -644,7 +635,7 @@ function slipFor(x) {
 const lowerFirst = s => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 const cutText = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s;
 function capture(s) {
-  s = s.trim(); let day0 = today(), set0 = 0; s = s.replace(/^yesterday\b[:,]?\s*/i, () => { day0 = add(day0, -1); set0 = 1; return '' }); const hard = /\s*(?:[;\n]|,(?!\d{3}\b)|\.\s)\s*/, soft = /\s*(?:[;\n]|,(?!\d{3}\b)|\.\s|\band\b|\bthen\b)\s*/i; let l = null;
+  s = window.Max.digits(s.trim()); let day0 = today(), set0 = 0; s = s.replace(/^yesterday\b[:,]?\s*/i, () => { day0 = add(day0, -1); set0 = 1; return '' }); const hard = /\s*(?:[;\n]|,(?!\d{3}\b)|\.\s)\s*/, soft = /\s*(?:[;\n]|,(?!\d{3}\b)|\.\s|\band\b|\bthen\b)\s*/i; let l = null;
   for (const cut of [soft, hard, null]) { const bits = (cut ? s.split(cut) : [s]).filter(x => x.trim()), r = bits.length && bits.length < 13 ? bits.map(x => readDone(x, day0, set0)) : [null]; if (r.every(Boolean)) { l = r; break } }
   if (!l) return null; const at = {}, extra = [], sent = {};
   const w = { get: (c, id) => (at[c + '/' + id] ||= [c, id, { ...(S[c][id] || {}) }])[2], put: (c, id, v) => { at[c + '/' + id] = [c, id, v] }, day: d => w.get('days', d), log: (d, e) => { const o = w.day(d); Object.assign(o, logTo(o, e)) }, goal: (id, n, d) => w.put('goals', id, goalAdd({ ...w.get('goals', id), id }, n, d)), add: (c, v) => extra.push([c, uid(), v]), sent: (p, d) => { (sent[d] ||= []).push(...p.filter(p => !sent[d]?.includes(p))) },
