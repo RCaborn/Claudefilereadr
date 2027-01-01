@@ -151,23 +151,28 @@ const rolesPrompt = q => `Search the web for job adverts that look open today ($
 const readRoles = j => { const have = new Set(all('pipeline').map(p => p.link).filter(Boolean)); return (Array.isArray(j) ? j : Array.isArray(j?.roles) ? j.roles : []).map(readJob).filter(r => r.org && r.link && !have.has(r.link)).slice(0, 12) };
 
 /* ---------- speech to text ---------- */
-let into = null;
-function dictate(el) {                                            // called straight from the click
-  if (!L.mic) return; if (L.hearing) return void L.mic.stop().catch(() => { }); into = el;
-  L.mic.start().catch(e => { if (['not_granted', 'unavailable'].includes(e?.code)) { L.mic = null; document.querySelectorAll('[data-mic]').forEach(b => b.remove()); refresh() } if (e?.code !== 'stopped') hook.toast(e?.code === 'not_granted' ? 'Speech is switched off for this page.' : 'Speech did not start. Type it instead.') });
+let into = null, asked = false;
+/* Claude lends its microphone in some windows and not in others. Where it does not, the button puts the cursor in the
+   box and says how to talk into it with what the device has */
+const ownVoice = () => matchMedia('(hover: none)').matches ? 'Tap the mic on your keyboard and talk.' : /Mac/.test(navigator.userAgent) ? 'Choose Edit, then Start Dictation, and talk.' : 'Press Windows key + H and talk. Your words land in this box.';
+const MICNO = { not_granted: 'The mic is switched off for Max27. Allow it in the page’s Permissions menu, and in your browser if it asks.', dismissed: 'Press the mic again and choose Allow.', rate_limited: 'Claude is using the mic somewhere else. Stop it there, then press the mic again.' };
+function dictate(el, say = hook.toast) {                          // called straight from the click
+  if (L.hearing) return void L.mic?.stop().catch(() => { }); into = el; const other = why => { el?.focus(); say(`${ownVoice()} ${why}`.trim()) };
+  if (!L.mic) return other(!asked ? 'Claude’s own mic is still connecting.' : matchMedia('(hover: none)').matches ? '' : 'Claude’s own mic does not work in this window. It works in Claude’s main window, and in Chrome or Edge.');
+  L.mic.start().catch(e => { const c = e?.code; if (c === 'stopped') return; if (c === 'unavailable') { L.mic = null; refresh() } MICNO[c] ? say(MICNO[c]) : other('Claude’s own mic did not start.') });
 }
 /* each phrase that starts something new goes on a line of its own, in the boxes that take one thing a line */
 const heard = (id, was, t) => !was ? up(t) : id === 'cap' && M.stands(t) || id === 'giT' && !/^(?:by|in|before|for|and|with|at|on|to|from|a|per|every)\b/i.test(t) ? `${was}\n${up(t.replace(/^(?:(?:and|then|also|so|um+|uh+)\s+)+(?=\S)/i, ''))}` : was + (/^[,.;:!?]/.test(t) ? '' : ' ') + t;
 function listen(d) {
   L.mic = d; d.onPartial?.(({ text }) => M.talk?.partial(text)); d.onFinal(({ text }) => { if (!into?.isConnected) return; into.value = heard(into.id, into.value.trimEnd(), text.trim()); into.dispatchEvent(new Event('input', { bubbles: true })) });
-  d.onState(({ state }) => { L.hearing = state !== 'idle'; M.talk?.hear(L.hearing); document.querySelectorAll('[data-mic]').forEach(b => { b.setAttribute('aria-pressed', L.hearing); const t = b.querySelector('span') || b; t.textContent = L.hearing ? 'Stop' : 'Speak' }) });
+  d.onState(({ state, reason }) => { if (reason === 'upstream_error' && L.hearing) hook.toast('The mic stopped. Press it to carry on.'); L.hearing = state !== 'idle'; M.talk?.hear(L.hearing); document.querySelectorAll('[data-mic]').forEach(b => { b.setAttribute('aria-pressed', L.hearing); const t = b.querySelector('span') || b; t.textContent = L.hearing ? 'Stop' : 'Speak' }) });
 }
 
 /* ---------- start-up: each one arrives in its own time ---------- */
 async function links() {
   use('mcp').then(m => { mcp = m; if (!m) return; L.garmin?.start(m); L.cal = 'off'; if (cfg().cal) { L.cal = 'loading'; watching.list = m.watchTool(GC, 'list_calendars', {}, ev => { if (ev.type === 'error') return fail(ev.error); const j = body(ev.result); if (L.cal !== 'on' || j.calendars?.length !== L.list.length) setCals(j) }, { cache: { staleTime: 36e5, gcTime: 6048e5 } }) } refresh() });
   use('sample').then(async s => { if (!s) return; L.claude = s; try { L.web = !!(await s.limits()).webSearch } catch { } refresh() });
-  use('dictation').then(d => { if (d) { listen(d); refresh() } });
+  use('dictation').then(d => { asked = true; if (d) { listen(d); refresh() } });
   use('downloads').then(d => { L.save = d; if (d) refresh() });
   use('desktop').then(async d => { const own = d?.notification && d.permissions; if (own) L.desktop.start(d); try { const s = await d?.install?.state(); if (s === 'available' || !own && s === 'installed' && d.install.open) { L.app = s; refresh() } } catch { } L.desk = d });
 }

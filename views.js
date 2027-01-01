@@ -16,7 +16,7 @@ const round = (act, icon, label, cls = '') => `<button type="button" class="rnd 
 const opts = (list, v) => list.map(([k, l]) => `<option value="${esc(k)}"${k == (v ?? '') ? ' selected' : ''}>${esc(l)}</option>`).join('');
 const seg = (act, list, v, label) => `<div class="seg" role="group" aria-label="${label}">${list.map(([k, l]) => `<button type="button" data-act="${act}:${k}" aria-pressed="${k == v}">${l}</button>`).join('')}</div>`;
 const pick = (id, label, list, v) => `<select id="${id}" class="pick" data-ui="${id}" aria-label="${label}">${opts(list, v)}</select>`;
-const speak = id => L.mic ? `<button type="button" class="btn small" data-act="mic:${id}" data-mic aria-pressed="false">${ic('mic', 16)}<span>Speak</span></button>` : '';
+const speak = id => `<button type="button" class="btn small" data-act="mic:${id}" data-mic aria-pressed="false">${ic('mic', 16)}<span>Speak</span></button>`;
 const dim = (title, size = '', ctl = '') => `<div class="dim"><h2>${title}</h2>${size ? `<span>${size}</span>` : ''}${ctl}</div>`;
 const plus = `<button type="button" class="plus" data-act="catch" aria-label="Add or log something">${ic('plus', 24)}</button>`;
 /* the title stays at the top on a phone, with the add button beside it */
