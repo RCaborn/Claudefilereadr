@@ -108,7 +108,7 @@ function tidy(c, v, id) {
   if (c === 'people') { if (o.every && !(+o.every > 0)) o.every = ''; if ('log' in o) o.log = Array.isArray(o.log) ? o.log.map(mendDate).filter(Boolean) : [] }
   if (c === 'records' && 'log' in o) o.log = Array.isArray(o.log) ? o.log.filter(x => x && mendDate(x.d) && Number.isFinite(+x.v)).map(x => ({ ...x, d: mendDate(x.d), v: +x.v })) : [];
   if (c === 'days' && 'w' in o && !(o.w = watchDay(o.w))) delete o.w; if (c === 'days' && 'habits' in o) o.habits = Array.isArray(o.habits) ? Object.fromEntries(o.habits.filter(x => typeof x === 'string').map(x => [x, true])) : o.habits && typeof o.habits === 'object' ? o.habits : {};
-  if (c === 'settings') { if ('calOff' in o && !Array.isArray(o.calOff)) delete o.calOff; if ('charts' in o) { if (Array.isArray(o.charts)) o.charts = texts(o.charts, 80); else delete o.charts } for (const k of ['applyTarget', 'focusTarget', 'weekHours', 'wip']) if (k in o && !(o[k] > 0)) delete o[k]; const a = o.dayStart ?? 9, b = o.dayEnd ?? 18; if (!(a >= 0 && a < b && b <= 24)) { delete o.dayStart; delete o.dayEnd } }
+  if (c === 'settings') { if ('calOff' in o && !Array.isArray(o.calOff)) delete o.calOff; for (const k of ['charts', 'page']) if (k in o) { if (Array.isArray(o[k])) o[k] = texts(o[k], 80); else delete o[k] } for (const k of ['applyTarget', 'focusTarget', 'weekHours', 'wip']) if (k in o && !(o[k] > 0)) delete o[k]; const a = o.dayStart ?? 9, b = o.dayEnd ?? 18; if (!(a >= 0 && a < b && b <= 24)) { delete o.dayStart; delete o.dayEnd } }
   return o;
 }
 /* a saved item ready for use, or null: ids are plain words, and a day is known by its date */

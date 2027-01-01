@@ -14,11 +14,14 @@ const can = k => state[NEED[k]] === 'granted', on = k => pref[k] && can(k);
 /* switched on here, but a new version of the page has to be allowed again */
 const lapsed = () => Object.keys(NEED).filter(k => pref[k] && state[NEED[k]] === 'prompt');
 
-/* ---------- the icon: a dark tile half filled with butter, two small tiles in front ---------- */
-function icon(size, tile) {
-  const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'), k = size / 32 * (tile ? .92 : 1), rr = (x, y, w, h, r, f) => { g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill() };
-  if (tile) g.translate(size * .04, size * .04); g.scale(k, k); g.save(); g.beginPath(); g.roundRect(0, 0, 32, 32, 9); g.clip(); g.fillStyle = '#201f1d'; g.fillRect(0, 0, 32, 32);
-  g.fillStyle = '#f5d77f'; g.beginPath(); g.moveTo(0, 15.5); g.quadraticCurveTo(16, 11, 32, 15.5); g.lineTo(32, 32); g.lineTo(0, 32); g.fill(); g.restore(); rr(6, 19.5, 9, 7.5, 2.8, '#201f1d'); rr(17, 19.5, 9, 7.5, 2.8, '#fff');
+/* ---------- the icon: four tiles with the light of the ones on the page. The top bar in index.html has the same four ---------- */
+function icon(size) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'); g.scale(size / 66, size / 66); g.translate(1, 1);
+  for (const [x, y, w, h, r, f] of [[0, 0, 37, 37, 12, '#f6d36a'], [41, 0, 23, 23, 9, '#9fd8cc'], [0, 41, 37, 23, 9, '#c6b5ef'], [41, 27, 23, 37, 9, '#f6b3a0']]) {
+    g.save(); g.beginPath(); g.roundRect(x, y, w, h, r); g.clip(); g.fillStyle = f; g.fillRect(x, y, w, h);
+    const s = g.createLinearGradient(x, y, x + w * .7, y + h); s.addColorStop(0, '#ffffff99'); s.addColorStop(.6, '#ffffff00'); g.fillStyle = s; g.fillRect(x, y, w, h);
+    const e = g.createLinearGradient(0, y, 0, y + h); e.addColorStop(0, '#ffffffd9'); e.addColorStop(.5, '#ffffff1f'); g.strokeStyle = e; g.lineWidth = 2.4; g.beginPath(); g.roundRect(x, y, w, h, r); g.stroke(); g.restore();
+  }
   return c.toDataURL('image/png');
 }
 
@@ -119,10 +122,10 @@ const acts = {
   deskperm: () => api.permissions.manage().then(look, look)
 };
 async function start(d) {
-  api = d; if (d.app?.dock) d.app.dock.setIcon(icon(256, 1)).catch(() => { }); seat(); addEventListener('resize', resized); document.addEventListener('visibilitychange', reseat); await look(); tick(); setInterval(() => { reseat(); tick() }, 20000);
+  api = d; if (d.app?.dock) d.app.dock.setIcon(icon(256)).catch(() => { }); seat(); addEventListener('resize', resized); document.addEventListener('visibilitychange', reseat); await look(); tick(); setInterval(() => { reseat(); tick() }, 20000);
   if (Object.values(state).includes('unavailable')) setTimeout(look, 15000);                         // it can read so while the app is still signing in
 }
 /* the end of a focus session, if the window is not in front */
 const rung = words => { if (api && on('nudge') && !document.hasFocus()) say(words).catch(() => { }) };
-L.desktop = { start, card, change, acts, tray, rung, fresh, due, pref };
+L.desktop = { start, card, waits: () => !!api && lapsed().length > 0, change, acts, tray, rung, fresh, due, pref };
 })();

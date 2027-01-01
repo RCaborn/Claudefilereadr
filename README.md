@@ -6,6 +6,7 @@ Open `index.html` in a browser, or serve the folder with `python3 -m http.server
 
 ## How it works
 
+- **A calm home page.** Today shows the next thing with its timer, the rest of the day in one list, habits, one chart and the week in a strip. In the evening the chart makes way for closing the day. Anything unfinished or forgotten waits behind “loose ends”. Projects, pillar scores and what is coming up can be switched on in Settings, and each has its own section anyway.
 - **Seven pillars.** Career, health, wealth, social, travel, learning and fulfilment. Each has its own colour, its own hours a week and a score out of 100: half for the hours given, half for how far its goals are. Every goal counts the same.
 - **Goals, however they count.** Tick it once, count it up, save towards it in several pots, beat a time or a number, reach it in one good week or month, let it count itself from hours, steps, savings, side income, applications or a habit, or give something up and count the days without it. A slip takes off its own day and nothing before it.
 - **Habits for part of the year.** A habit belongs to a goal, can start and stop on a date, and shows by day.
@@ -15,7 +16,7 @@ Open `index.html` in a browser, or serve the folder with `python3 -m http.server
 - **Time, not just ticks.** A timer that fills as it runs, blocks that log their length when done, and time added by hand. Hours show by pillar, by project and by day, next to what got done.
 - **Progress charts.** Every goal with a number has one, drawn from what is already logged: a running total against the pace it needs, a best result closing in on its target, or a bar for each week or month against its aim. Each chart sits with its subject, on Health, Money, Jobs, the report and the goal itself. Today has one tile you swipe through by hand, and you choose what is in it or take it off.
 - **A weekly report.** Claude reads the week, says what went well, what slipped and what is next, and passes a line of advice to whoever arranges the next week.
-- **One line in.** "Email Sam fri 2pm 45m #sales" becomes a task. "ran 5k 24:30, slept 7.5, £45 side income, applied to a bank" files itself in the right places. The page says how it has read a line before you press Enter.
+- **One line in.** "Email Sam fri 2pm 45m #sales" becomes a task. "ran 5k 24:30, slept 7.5, £45 side income, applied to a bank" files itself in the right places. The page says how it has read a line before you press Enter. On Today, a task that names no day goes on today's list.
 - **What waits on what.** Later tasks shift when an earlier one slips. "What if it slips?" on the timeline shows the knock-on before you commit to it.
 - **Undo everywhere.** Up to 50 steps, with Ctrl Z or the message at the bottom.
 - **Also here.** Jobs and business leads, money with pots, regular payments and balances, health and records, people to keep up with, notes, and weekly and monthly check-ins.
