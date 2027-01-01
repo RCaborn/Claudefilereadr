@@ -30,6 +30,7 @@ Run as a Claude artifact, the page can also:
 - show Google Calendar in the planner, arrange the week around it, and add reminders when asked (`mcp`)
 - read runs, workouts, sleep, steps and resting heart rate from a Garmin account through the AI Passport connector (`mcp`). It shows what it found before adding anything
 - ask Claude to arrange the week, write the report, sort a list of goals, break a goal down, read a pasted job advert or look for open roles (`sample`)
+- talk to Max, who turns what you type or say into edits: Haiku for small ones, Sonnet for planning, and lines that only say what was done are read by the page without Claude (`sample`, `dictation`). Edits happen at once with an undo; deleting, arranging a week and Google Calendar wait for a press. The chat is kept in `chat`, which needs its own `db` rule
 - take dictation, save a backup file and install as an app with its own window, tray menu and nudges, and keep it down the left or right side of the screen (`dictation`, `downloads`, `desktop`)
 
 Each one is optional and asks first. Without them the page works on its own, and saves in this browser. Activity files from the watch (FIT, TCX, GPX) and the CSV from Garmin Connect can be added anywhere.
@@ -59,6 +60,7 @@ Pastel tiles with a light touch of glass, big numerals, one colour to a pillar o
 | `progress.js` | the progress charts, and the tile you swipe through |
 | `more.js` | habits, jobs, money, health, people and notes |
 | `acts.js` | what the buttons do for blocks, time, goals and projects |
+| `talk.js` | Max, the assistant: the face, the chat log, what Claude is told, checking each edit, taking a message back |
 | `desk.js` | the installed app: window, tray menu, nudges |
 | `app.js` | forms, dragging, the timer, check-ins, settings, safety copies and start-up |
 

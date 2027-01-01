@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Max27</title>
 <meta name="theme-color" content="#fcfbf8">
-<meta name="claude:search" content="Max27 is a personal planner for 2027 made of soft glass tiles. Seven pillars of life: career, health, wealth, social, travel, learning and fulfilment, with equal goals under each and habits that move them. Claude arranges the week around Google Calendar, and any block can be dragged, stretched or pinned. One planner seen as a day, week, month, timeline (Gantt), board (Kanban) or list. Projects run side by side, each with its own page, tasks, tags and hours. A focus timer fills a tile with the time put in, and logs it. Weekly report from Claude. Also jobs, money, records, people, notes, Garmin runs and sleep, daily safety copies, desktop nudges and a tray menu. Life OS, second brain, habit tracker, time tracker.">
+<meta name="claude:search" content="Max27 is a personal planner for 2027 made of soft glass tiles. Seven pillars of life: career, health, wealth, social, travel, learning and fulfilment, with equal goals under each and habits that move them. Claude arranges the week around Google Calendar, and any block can be dragged, stretched or pinned. Max, an assistant you can type or talk to, fills in the planner, ticks things off and can be corrected from the chat log. One planner seen as a day, week, month, timeline (Gantt), board (Kanban) or list. Projects run side by side, each with its own page, tasks, tags and hours. A focus timer fills a tile with the time put in, and logs it. Weekly report from Claude. Also jobs, money, records, people, notes, Garmin runs and sleep, daily safety copies, desktop nudges and a tray menu. Life OS, second brain, habit tracker, time tracker.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="styles.css">
@@ -24,6 +24,7 @@
     <button type="button" class="btn small" id="mini" data-act="go:today" aria-label="Focus session running, go to it" hidden></button>
     <button type="button" class="btn find" data-act="command" aria-label="Find or add anything"><svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/></svg><span>Find</span><kbd>Ctrl K</kbd></button>
     <button type="button" class="rnd" data-act="settings" aria-label="Settings"><svg class="ic" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7.500h9M18 7.500h2M4 16.500h2M11 16.500h9"/><circle cx="15.500" cy="7.500" r="2.500"/><circle cx="8.500" cy="16.500" r="2.500"/></svg></button>
+    <button type="button" class="rnd talkb" id="talkb" data-act="talk:" aria-label="Talk to the assistant"></button>
     <button type="button" class="plus" data-act="catch" aria-label="Add or log something"><svg class="ic" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   </div>
 </div></header>
@@ -44,6 +45,7 @@
 <script src="progress.js"></script>
 <script src="more.js"></script>
 <script src="acts.js"></script>
+<script src="talk.js"></script>
 <script src="desk.js"></script>
 <script src="app.js"></script>
 </body>

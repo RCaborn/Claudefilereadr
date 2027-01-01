@@ -63,6 +63,7 @@ function pick(id, onn) { const c = cfg(), off = c.calOff.filter(x => x !== id); 
 async function addEvent(input) { const j = body(await mcp.callTool(GC, 'create_event', input)); Promise.resolve(mcp.invalidate?.(GC, 'list_events')).catch(() => { }); return String(j.id || j.event?.id || 'yes') }
 const at = (d, hm, mins) => { const e = M.toMin(hm) + mins; return { startTime: `${d}T${hm}:00`, endTime: `${add(d, Math.floor(e / 1440))}T${M.toHM(e % 1440)}:00` } };
 const taskEvent = (t, d, hm) => ({ summary: t.title, ...at(d, hm, M.minsOf(t)), description: `${t.notes ? t.notes.slice(0, 1500) + '\n\n' : ''}Max27 task ${t.id}${cfg().home ? '\n' + cfg().home : ''}`, overrideReminders: [{ method: 'popup', minutes: 10 }] });
+const plainEvent = (t, d, hm, m) => ({ summary: t, ...at(d, hm, m) });
 const RULES = { daily: 'FREQ=DAILY', weekly: 'FREQ=WEEKLY', monthly: 'FREQ=MONTHLY;BYMONTHDAY=-1' };
 const checkEvent = (k, d, hm) => ({ summary: { daily: 'Max27: close the day', weekly: 'Max27: weekly check-in', monthly: 'Max27: monthly check-in' }[k], ...at(d, hm, { daily: 15, weekly: 30, monthly: 45 }[k]), description: { daily: 'Tick your habits, write one win, pick the first move for tomorrow.', weekly: 'Open Max27, press Check in, answer three questions.', monthly: 'Open Max27, press Check in, look at the goals and drop one thing.' }[k] + (cfg().home ? '\n' + cfg().home : ''), recurrenceData: [`RRULE:${RULES[k]};UNTIL=${M.YEAR}1231T235900Z`], overrideReminders: [{ method: 'popup', minutes: 0 }] });
 
@@ -73,6 +74,9 @@ const askErr = e => gone.includes(e?.code) ? 'Claude is not allowed on this page
   session_expired: 'You have been signed out. Sign in to claude.ai again, then retry.', invalid_json: 'The answer came back garbled. Press the button to try once more.', prompt_too_large: 'That was too much text. Try a shorter piece.', empty_completion: 'Claude had nothing to say to that. Ask for something more specific.',
   web_search_unavailable: 'Web search is not available here.' })[e?.code] || 'Claude did not finish. Try again in a minute.';
 async function claude(prompt, opt = {}) { try { return await L.claude.json(prompt, { cache: false, ...opt }) } catch (e) { if (gone.includes(e?.code)) { L.claude = null; refresh() } throw e } }
+
+/* the same, for an answer that is not only data: the caller reads the words and learns which model wrote them */
+async function tell(prompt, opt) { try { return await L.claude(prompt, opt) } catch (e) { if (gone.includes(e?.code)) { L.claude = null; refresh() } throw e } }
 
 /* the plan as plain lines, for Claude to read */
 function planText() {
@@ -155,8 +159,8 @@ function dictate(el) {                                            // called stra
 /* each phrase that starts something new goes on a line of its own, in the boxes that take one thing a line */
 const heard = (id, was, t) => !was ? up(t) : id === 'cap' && M.stands(t) || id === 'giT' && !/^(?:by|in|before|for|and|with|at|on|to|from|a|per|every)\b/i.test(t) ? `${was}\n${up(t.replace(/^(?:(?:and|then|also|so|um+|uh+)\s+)+(?=\S)/i, ''))}` : was + (/^[,.;:!?]/.test(t) ? '' : ' ') + t;
 function listen(d) {
-  L.mic = d; d.onFinal(({ text }) => { if (!into?.isConnected) return; into.value = heard(into.id, into.value.trimEnd(), text.trim()); into.dispatchEvent(new Event('input', { bubbles: true })) });
-  d.onState(({ state }) => { L.hearing = state !== 'idle'; document.querySelectorAll('[data-mic]').forEach(b => { b.setAttribute('aria-pressed', L.hearing); const t = b.querySelector('span') || b; t.textContent = L.hearing ? 'Stop' : 'Speak' }) });
+  L.mic = d; d.onPartial?.(({ text }) => M.talk?.partial(text)); d.onFinal(({ text }) => { if (!into?.isConnected) return; into.value = heard(into.id, into.value.trimEnd(), text.trim()); into.dispatchEvent(new Event('input', { bubbles: true })) });
+  d.onState(({ state }) => { L.hearing = state !== 'idle'; M.talk?.hear(L.hearing); document.querySelectorAll('[data-mic]').forEach(b => { b.setAttribute('aria-pressed', L.hearing); const t = b.querySelector('span') || b; t.textContent = L.hearing ? 'Stop' : 'Speak' }) });
 }
 
 /* ---------- start-up: each one arrives in its own time ---------- */
@@ -167,5 +171,5 @@ async function links() {
   use('downloads').then(d => { L.save = d; if (d) refresh() });
   use('desktop').then(async d => { const own = d?.notification && d.permissions; if (own) L.desktop.start(d); try { const s = await d?.install?.state(); if (s === 'available' || !own && s === 'installed' && d.install.open) { L.app = s; refresh() } } catch { } L.desk = d });
 }
-Object.assign(L, { start: links, refresh, connect, disconnect, pick, want, addEvent, taskEvent, checkEvent, calErr, claude: null, ask: claude, askErr, planPrompt, planText, readPlan, planOps, jobPrompt, readJob, rolesPrompt, readRoles, goalsPrompt, readGoals, lineGoal, dictate, readEvent: read });
+Object.assign(L, { start: links, refresh, connect, disconnect, pick, want, addEvent, taskEvent, plainEvent, tell, checkEvent, calErr, claude: null, ask: claude, askErr, planPrompt, planText, readPlan, planOps, jobPrompt, readJob, rolesPrompt, readRoles, goalsPrompt, readGoals, lineGoal, dictate, readEvent: read });
 })();

@@ -17,7 +17,7 @@ const STAGES = {
   client: [['lead', 'Lead'], ['talking', 'Talking'], ['proposal', 'Proposal'], ['won', 'Won'], ['lost', 'Lost']] };
 const SIZE = { S: 1, M: 1, L: 1 }, HOURS = { S: .5, M: 2, L: 8 }, MINS = { S: 30, M: 60, L: 120 };
 const KINDS = { income: 'Income', business: 'Side income', expense: 'Spending', saving: 'Put into savings' };
-const NAMES = ['tasks', 'projects', 'goals', 'habits', 'days', 'money', 'pipeline', 'notes', 'settings', 'people', 'records', 'bills', 'accounts', 'weeks'];
+const NAMES = ['tasks', 'projects', 'goals', 'habits', 'days', 'money', 'pipeline', 'notes', 'settings', 'people', 'records', 'bills', 'accounts', 'weeks', 'chat'];
 
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -95,11 +95,12 @@ const mendWeek = x => { const o = {}; if (box(x)) for (const k in x) { const b =
 function tidy(c, v, id) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null; const o = {}, stats = Object.keys(statName);
   for (const f in v) { if (f === 'id' || v[f] === null || v[f] === undefined) continue; const k = f === 'steps' ? c === 'days' ? 'num' : 'text' : FIELD[f], x = k ? MEND[k](v[f]) : v[f]; if (x !== undefined) o[f] = x }
-  if (c !== 'days' && c !== 'settings' && c !== 'money' && c !== 'pipeline' && c !== 'notes' && c !== 'weeks' && !o.title) o.title = 'Untitled';
+  if (c !== 'days' && c !== 'settings' && c !== 'money' && c !== 'pipeline' && c !== 'notes' && c !== 'weeks' && c !== 'chat' && !o.title) o.title = 'Untitled';
   if (WAS[o.stat]) o.stat = WAS[o.stat]; if (c === 'tasks' && !o.stat) o.stat = ''; else if ('stat' in o || /^(projects|goals|habits)$/.test(c)) oneOf(o, 'stat', stats, c === 'tasks' ? '' : 'fulfilment');
   if ('tags' in o) o.tags = texts(o.tags);
   if (c === 'projects') { oneOf(o, 'status', ['on', 'paused', 'done'], 'on'); if (o.color) oneOf(o, 'color', HUES.map(h => h[0]), ''); if ('blocks' in o) o.blocks = texts(o.blocks).filter(b => BLOCKS[b]); if ('links' in o) o.links = (Array.isArray(o.links) ? o.links : []).filter(l => box(l) && /^https:\/\//.test(l.u)).map(l => ({ t: String(l.t || ''), u: l.u })) }
   if (c === 'goals') { if ('parts' in o) o.parts = (Array.isArray(o.parts) ? o.parts : []).filter(box).map((p, i) => ({ id: String(p.id || i), title: String(p.title || 'Part'), target: +p.target || 0, now: +p.now || 0 })); if ('log' in o) o.log = (Array.isArray(o.log) ? o.log : []).filter(x => box(x) && mendDate(x.d) && Number.isFinite(+x.n)).map(x => ({ ...x, d: mendDate(x.d), n: +x.n })); if ('slips' in o) o.slips = (Array.isArray(o.slips) ? o.slips : []).filter(x => box(x) && mendDate(x.d)).map(x => ({ d: mendDate(x.d), t: String(x.t || '') })) }
+  if (c === 'chat') { o.t = +o.t || 0; o.q = String(o.q ?? ''); o.a = String(o.a ?? ''); o.did = (Array.isArray(o.did) ? o.did : []).filter(x => box(x) && typeof x.text === 'string') }
   if (c === 'weeks') o.blocks = mendWeek(o.blocks); if (c === 'days' && 'log' in o) o.log = mendLog(o.log);
   if (c === 'tasks') { oneOf(o, 'status', COLS.map(x => x[0]), 'todo'); oneOf(o, 'size', Object.keys(SIZE), 'M'); if (o.repeat) oneOf(o, 'repeat', ['daily', 'weekly', 'monthly'], ''); if (o.time) o.time = mendTime(o.time); if ('slots' in o) o.slots = pairs(o.slots, mendDate, mendTime); if (o.after && o.after === id) o.after = ''; if (o.start && o.due && o.start > o.due) [o.start, o.due] = [o.due, o.start] }
   if (c === 'pipeline') { oneOf(o, 'track', Object.keys(STAGES), 'job'); oneOf(o, 'stage', STAGES[o.track].map(x => x[0]), STAGES[o.track][0][0]) }
