@@ -62,6 +62,7 @@ Pastel tiles with a light touch of glass, big numerals, one colour to a pillar o
 | `acts.js` | what the buttons do for blocks, time, goals and projects |
 | `talk.js` | Max, the assistant: the face, the chat log, what Claude is told, checking each edit, taking a message back |
 | `desk.js` | the installed app: window, tray menu, nudges |
+| `sunday.js` | the Sunday review, for a scheduled Claude run with the page closed. The page does not load it |
 | `app.js` | forms, dragging, the timer, check-ins, settings, safety copies and start-up |
 
 They are plain scripts loaded in the order `index.html` lists them, sharing one `Max` object.
