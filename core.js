@@ -504,7 +504,7 @@ function weak() {
   for (const p of all('projects')) if (p.status === 'on' && !ts.some(t => open(t) && t.project === p.id)) say(50, `“${p.title}” has nothing to do next.`, `new:tasks:project=${p.id}&stat=${p.stat}`, 'Add a task');
   const q = jobs.filter(p => quiet(p) >= 21).length; if (q > 2) say(44, `${plural(q, 'application')} have had no news for three weeks.`, 'quiet', 'Close them off');
   const ppl = all('people').filter(p => reachLate(p) > 0).length; if (ppl) say(42, `${ppl === 1 ? '1 person is' : ppl + ' people are'} overdue a message.`, 'go:people', 'See who');
-  if (L?.garmin?.stale?.()) say(56, 'Your Garmin has not been read for three days.', 'garmin', 'See why');
+  if (L?.garmin?.stale?.()) say(56, `Your ${L.garmin.who()} has not been read for three days.`, 'garmin', 'See why');
   if (T >= `${YEAR}-01-15`) for (const [s, n] of STATS) if (!between(add(T, -14), T).some(e => e.s === s)) say(36, `No time on ${n} in two weeks.`, `newlog:s=${s}`, 'Log some');
   return r.sort((a, b) => b.p - a.p);
 }

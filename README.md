@@ -28,7 +28,7 @@ Run as a Claude artifact, the page can also:
 - save privately to the owner's account and stay in step across devices (`db`). It opens at once from the copy this device kept, holds changes until the account answers, and never writes an old copy over a newer one
 - keep a safety copy a day for two weeks, then one a month, and bring back one deleted item or everything
 - show Google Calendar in the planner, arrange the week around it, and add reminders when asked (`mcp`)
-- read runs, workouts, sleep, steps and resting heart rate from a Garmin account through the AI Passport connector (`mcp`). It shows what it found before adding anything
+- read runs, hikes and workouts from Strava, through its own connector or AI Passport, or those plus sleep, steps and resting heart rate from Garmin through AI Passport (`mcp`). One account is read at a time. It shows what it found before adding anything
 - ask Claude to arrange the week, write the report, sort a list of goals, break a goal down, read a pasted job advert or look for open roles (`sample`)
 - talk to Max, who turns what you type or say into edits: Haiku for small ones, Sonnet for planning, and lines that only say what was done are read by the page without Claude (`sample`, `dictation`). Edits happen at once with an undo; deleting, arranging a week and Google Calendar wait for a press. The chat is kept in `chat`, which needs its own `db` rule. When a message needs it he reads Notion, Gmail and Google Drive or searches the web, in at most three rounds; he can write a Notion page, save a Notion memory, leave a Gmail draft or move a Google event, each after a press (`mcp`). The web search sees only the question he wrote, never the plan, and is closed once something private was read for the same message
 - take dictation, save a backup file and install as an app with its own window, tray menu and nudges, and keep it down the left or right side of the screen (`dictation`, `downloads`, `desktop`)
@@ -55,7 +55,7 @@ Pastel tiles with a light touch of glass, big numerals, one colour to a pillar o
 | `week.js` | pillar hours and scores, blocks of time, arranging a week, the weekly report |
 | `charts.js` | the small charts |
 | `links.js` | Google Calendar, dictation, and what is asked of Claude |
-| `garmin.js` | the Garmin: account link, watch files, and what counts towards which habit |
+| `garmin.js` | Strava and Garmin: account link, watch files, and what counts towards which habit |
 | `views.js` | Today, the planner, projects, goals and the report |
 | `progress.js` | the progress charts, and the tile you swipe through |
 | `more.js` | habits, jobs, money, health, people and notes |

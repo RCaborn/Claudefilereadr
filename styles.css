@@ -362,3 +362,4 @@ dl.says>div{display:grid;grid-template-columns:minmax(120px,40%) 1fr;gap:14px;pa
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 @media (forced-colors:active){.tile,.goal,.card,.blk,.btn,.rnd,.seg button[aria-pressed=true],.pane{border:1px solid}.dot,.meter i,.stack i,.wks i,.hbars u,.heat i,.pool,.liq{forced-color-adjust:none}}
 @media print{.top,#tabs,#toast,.plus,.ctl,#room{display:none!important}.cols{display:block}.tile{break-inside:avoid;box-shadow:none;margin-bottom:8px}}
+.gbox .acts+p,.gbox .acts+label,.gbox .acts+.acts{margin-top:.9rem}
