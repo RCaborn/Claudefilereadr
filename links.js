@@ -78,6 +78,38 @@ async function claude(prompt, opt = {}) { try { return await L.claude.json(promp
 /* the same, for an answer that is not only data: the caller reads the words and learns which model wrote them */
 async function tell(prompt, opt) { try { return await L.claude(prompt, opt) } catch (e) { if (gone.includes(e?.code)) { L.claude = null; refresh() } throw e } }
 
+/* ---------- the other apps Max can reach. Reading happens when they ask for it, writing only on a press ---------- */
+const NO = 'Notion', GM = 'Gmail', GD = 'Google Drive', WHERE = { notion: NO, gmail: GM, drive: GD, web: 'the web' };
+const reach = async (server, tool, input, signal) => { if (!mcp) throw { code: 'capability_disabled' }; return body(await mcp.callTool(server, tool, input, { cache: false, ...(signal && { signal }) })) };
+const safe = u => /^https:\/\/[^\s"'<>]+$/.test(u || '') ? u : '', clip = (t, n) => { t = String(t ?? '').trim(); return t.length > n ? t.slice(0, n) + '\n(cut short here)' : t }, whole = j => typeof j === 'string' ? j : j?.fileContent || j?.content || j?.text || JSON.stringify(j);
+const who = m => { const n = (m.addressDisplayNames || []).find(x => x.emailAddress === m.sender)?.displayName; return n ? `${n} <${m.sender}>` : m.sender || '' };
+/* one look: a search gives a list of items, opening one gives its words. Each comes back as { items, text } */
+const LOOK = {
+  async notion({ find, item }, sig) {
+    if (item) { const j = await reach(NO, 'notion-fetch', { id: item.id }, sig), t = whole(j), c = /<content>([\s\S]*?)<\/content>/.exec(t); return { title: j.title, text: clip(c ? c[1] : t, 14e3) } }
+    const j = await reach(NO, 'notion-search', { query: find, page_size: 8, max_highlight_length: 200 }, sig); return { items: (j.results || []).slice(0, 8).map(r => ({ in: 'notion', id: r.id, t: str(r.title, 120) || 'Untitled', u: safe(r.url), k: str(r.type, 20), x: [r.path, str(r.timestamp, 10), r.highlight].filter(Boolean).join(' | ') })) };
+  },
+  async gmail({ find, item }, sig) {
+    if (item) { const j = await reach(GM, 'get_thread', { threadId: item.id, messageFormat: 'PLAIN_TEXT' }, sig), l = (j.messages || []).slice(-6); return { last: l.at(-1)?.id || '', from: l.map(m => m.sender).filter(Boolean), text: l.map(m => `From: ${who(m)}\nTo: ${(m.toRecipients || []).join(', ')}\nDate: ${m.date}\nSubject: ${m.subject || ''}\n${clip(m.plaintextBody || m.snippet, 5000)}`).join('\n\n---\n\n') } }
+    const j = await reach(GM, 'search_threads', { query: find, pageSize: 10, view: 'THREAD_VIEW_MINIMAL' }, sig); return { items: (j.threads || []).slice(0, 10).map(t => { const m = (t.messages || []).at(-1) || {}; return { in: 'gmail', id: t.id, t: str(m.subject, 120) || 'No subject', u: safe(t.viewUrl), k: 'email', x: [who(m), str(m.date, 10), m.snippet].filter(Boolean).join(' | ') } }) };
+  },
+  async drive({ find, item }, sig) {
+    if (item) return { text: clip(whole(await reach(GD, 'read_file_content', { fileId: item.id }, sig)), 14e3) };
+    const q = find.replace(/\\/g, '').replace(/'/g, "\\'"), j = await reach(GD, 'search_files', { query: `fullText contains '${q}' and mimeType != 'application/vnd.google-apps.folder'`, pageSize: 8, excludeContentSnippets: true }, sig); return { items: (j.files || []).slice(0, 8).map(f => ({ in: 'drive', id: f.id, t: str(f.title, 120) || 'Untitled', u: safe(f.viewUrl), k: String(f.mimeType || '').split(/[./]/).pop(), x: str(f.modifiedTime, 10) })) };
+  },
+  /* the search sees only the question Max wrote, never the plan */
+  async web({ find }, sig) { if (!L.web) throw { code: 'noweb' }; const r = await L.claude(`Search the web and answer in under 200 words, with dates and figures where they matter. Say so if the sources do not settle it. Today is ${today()}. UK unless the question says otherwise. Question: ${find}`, { model: 'claude-sonnet-5-6', modelTier: 'default', effort: 'low', webSearch: true, cache: false, signal: sig }); return { text: clip(r.text, 6000), items: (r.sources || []).slice(0, 5).map(s => ({ in: 'web', id: '', t: str(s.title, 120) || str(s.url, 80), u: safe(s.url), k: 'page', x: '' })).filter(s => s.u) } }
+};
+/* an app that will not answer says why, in words both Max and the person can use */
+const lookErr = (e, where) => e?.code === 'noweb' ? 'Web search is not available in this window.' : e?.code === 'tool_error' ? `${WHERE[where]} could not do that: ${str(e.message, 200)}` : where === 'web' ? askErr(e) : calErr(e, WHERE[where]);
+/* what Max writes outside the page. Every one of these follows a press */
+const WRITE = {
+  async notion(r) { const j = r.to ? await reach(NO, 'notion-update-page', { page_id: r.to, command: 'insert_content', content: r.text }) : await reach(NO, 'notion-create-pages', r.mem ? { parent: 'memory', pages: [{ properties: { Title: r.t, Type: r.mem }, content: r.text }] } : { ...(r.under ? { parent: { type: 'page_id', page_id: r.under } } : { creation_mode: 'draft' }), pages: [{ properties: { title: r.t }, content: r.text }] }); return safe(j.pages?.[0]?.url || j.url) || safe(r.u) },
+  async mail(r) { const j = await reach(GM, 'create_draft', { ...(r.to && { to: [r.to] }), subject: r.t, body: r.text, ...(r.re && { replyToMessageId: r.re }) }); return safe(j.viewUrl) },
+  async gmove(r) { const i = r.key.lastIndexOf('/'), e = plainEvent('', r.d, r.s, r.m); await reach(GC, 'update_event', { calendarId: r.key.slice(0, i), eventId: r.key.slice(i + 1), startTime: e.startTime, endTime: e.endTime }); Promise.resolve(mcp.invalidate?.(GC, 'list_events')).catch(() => { }); return '' }
+};
+const writeErr = (e, n) => ['server_unavailable', 'upstream_error', 'response_too_large'].includes(e?.code) ? `${n} did not answer, so it may have gone through. Look there before you press again.` : e?.code === 'approval_required' ? `${n} was not allowed to save that. Press again and choose Allow.` : e?.code === 'tool_error' ? `${n} refused: ${str(e.message, 200)}` : calErr(e, n);
+
 /* the plan as plain lines, for Claude to read */
 function planText() {
   const T = today(), c = cfg(), m = monday(T), f = M.facts(m, add(m, 6)), l = [`Today is ${fmt(T, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (${T}).`], put = (h, a) => a.length && l.push('', h, ...a), row = (...x) => x.map(v => v || '-').join(' | ');
@@ -176,5 +208,5 @@ async function links() {
   use('downloads').then(d => { L.save = d; if (d) refresh() });
   use('desktop').then(async d => { const own = d?.notification && d.permissions; if (own) L.desktop.start(d); try { const s = await d?.install?.state(); if (s === 'available' || !own && s === 'installed' && d.install.open) { L.app = s; refresh() } } catch { } L.desk = d });
 }
-Object.assign(L, { start: links, refresh, connect, disconnect, pick, want, addEvent, taskEvent, plainEvent, tell, checkEvent, calErr, claude: null, ask: claude, askErr, planPrompt, planText, readPlan, planOps, jobPrompt, readJob, rolesPrompt, readRoles, goalsPrompt, readGoals, lineGoal, dictate, readEvent: read });
+Object.assign(L, { start: links, refresh, connect, disconnect, pick, want, addEvent, taskEvent, plainEvent, tell, LOOK, lookErr, WRITE, writeErr, WHERE, checkEvent, calErr, claude: null, ask: claude, askErr, planPrompt, planText, readPlan, planOps, jobPrompt, readJob, rolesPrompt, readRoles, goalsPrompt, readGoals, lineGoal, dictate, readEvent: read });
 })();
